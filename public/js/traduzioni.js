@@ -130,7 +130,7 @@ const TESTI = {
     invia_ordine: 'Send order',
     svuota: 'Empty',
     nota: 'Note (optional)',
-    ordine_inviato: 'Order sent! You can find it in "My orders".',
+    ordine_inviato: 'Order sent! You can find it in "My summary".',
     prodotto: 'Item',
     qta: 'Qty',
     stato: 'Status',
