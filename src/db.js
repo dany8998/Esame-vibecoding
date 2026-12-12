@@ -1,41 +1,102 @@
 // ---------------------------------------------------------------
-// Collegamento al database MySQL.
-// Usiamo un "pool": un gruppo di connessioni riutilizzabili.
+// Collegamento al database SQLite.
+//
+// SQLite è un database salvato in UN SOLO FILE (database/linfa.db).
+// È già incluso in Node.js (modulo "node:sqlite"): non serve
+// installare nessun programma come MySQL o XAMPP.
+// Il linguaggio è sempre SQL: SELECT, INSERT, UPDATE, DELETE...
 // ---------------------------------------------------------------
-const mysql = require('mysql2/promise');
+const fs = require('fs');
+const path = require('path');
+const { DatabaseSync } = require('node:sqlite');
 
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'linfa',
-  decimalNumbers: true, // i prezzi DECIMAL arrivano come numeri e non come testo
-  dateStrings: true,    // le date arrivano come testo "2026-12-12 20:30:00"
-  connectionLimit: 10
-});
+const FILE_DB = path.join(__dirname, '..', 'database', 'linfa.db');
 
-// Scorciatoia: db.query('SELECT ... WHERE id = ?', [id]) restituisce solo le righe
-async function query(sql, params) {
-  const [rows] = await pool.query(sql, params);
-  return rows;
+// Crea il database da zero leggendo schema.sql e seed.sql
+function creaDatabase() {
+  if (fs.existsSync(FILE_DB)) fs.unlinkSync(FILE_DB);
+  const nuovo = new DatabaseSync(FILE_DB);
+  for (const file of ['schema.sql', 'seed.sql']) {
+    nuovo.exec(fs.readFileSync(path.join(__dirname, '..', 'database', file), 'utf8'));
+  }
+  nuovo.close();
 }
+
+// Al primo avvio il file non esiste ancora: lo creiamo in automatico
+if (!fs.existsSync(FILE_DB)) {
+  console.log('Primo avvio: creo il database con i dati di esempio...');
+  creaDatabase();
+}
+
+const database = new DatabaseSync(FILE_DB);
+database.exec('PRAGMA foreign_keys = ON;'); // fa rispettare le FOREIGN KEY
+
+// Prepara i parametri per SQLite:
+//  - true/false diventano 1/0
+//  - un array dentro "IN (?)" diventa "IN (?, ?, ?)"
+function preparaParametri(sql, params = []) {
+  const valori = [];
+  let i = 0;
+  const sqlFinale = sql.replace(/\?/g, () => {
+    const p = params[i++];
+    if (Array.isArray(p)) {
+      valori.push(...p.map(converti));
+      return p.map(() => '?').join(', ');
+    }
+    valori.push(converti(p));
+    return '?';
+  });
+  return { sqlFinale, valori };
+}
+function converti(v) {
+  if (v === true) return 1;
+  if (v === false) return 0;
+  if (v === undefined) return null;
+  return v;
+}
+
+// Esegue una query:
+//  - SELECT -> restituisce l'elenco delle righe
+//  - INSERT/UPDATE/DELETE -> restituisce { insertId, affectedRows }
+function esegui(sql, params) {
+  const { sqlFinale, valori } = preparaParametri(sql, params);
+  const istruzione = database.prepare(sqlFinale);
+  if (/^\s*(SELECT|WITH)/i.test(sqlFinale)) {
+    return istruzione.all(...valori);
+  }
+  const r = istruzione.run(...valori);
+  return { insertId: Number(r.lastInsertRowid), affectedRows: r.changes };
+}
+
+// Scorciatoia usata nelle rotte: const righe = await db.query('SELECT ... WHERE id = ?', [id]);
+async function query(sql, params) {
+  return esegui(sql, params);
+}
+
+// Versione usata dentro le transazioni: restituisce [righe] (come faceva mysql2)
+// così si può scrivere: const [[cliente]] = await conn.query('SELECT ...');
+const conn = {
+  query: async (sql, params) => [esegui(sql, params)]
+};
 
 // Esegue più comandi insieme: o vanno tutti a buon fine, o nessuno (transazione).
-// Esempio: await transaction(async (conn) => { await conn.query(...); });
-async function transaction(lavoro) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const risultato = await lavoro(conn);
-    await conn.commit();
-    return risultato;
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
+// Le transazioni vengono messe "in fila" una dopo l'altra, perché SQLite
+// ne può avere una sola aperta alla volta.
+let coda = Promise.resolve();
+function transaction(lavoro) {
+  const risultato = coda.then(async () => {
+    database.exec('BEGIN');
+    try {
+      const r = await lavoro(conn);
+      database.exec('COMMIT');
+      return r;
+    } catch (err) {
+      database.exec('ROLLBACK');
+      throw err;
+    }
+  });
+  coda = risultato.catch(() => {}); // un errore non deve bloccare la fila
+  return risultato;
 }
 
-module.exports = { pool, query, transaction };
+module.exports = { query, transaction, conn, creaDatabase, FILE_DB };

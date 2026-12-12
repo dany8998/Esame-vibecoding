@@ -65,9 +65,11 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 |---|---|---|
 | Front-end | HTML, CSS, JavaScript (senza framework) | Le pagine che vede l'utente |
 | Server | [Node.js](https://nodejs.org) + [Express](https://expressjs.com) | Riceve le richieste dal browser e parla con il database |
-| Database | MySQL (va bene anche MariaDB, quello di XAMPP) | Salva tavoli, clienti, ordini, pagamenti |
+| Database | SQLite (incluso in Node.js, modulo `node:sqlite`) | Salva tavoli, clienti, ordini, pagamenti in un unico file: `database/linfa.db` |
 
-Librerie npm: `express`, `express-session` (login), `mysql2` (collegamento a MySQL), `bcryptjs` (password cifrate), `qrcode` (QR dei tavoli), `dotenv` (impostazioni nel file `.env`).
+Librerie npm: `express`, `express-session` (login), `bcryptjs` (password cifrate), `qrcode` (QR dei tavoli), `dotenv` (impostazioni facoltative nel file `.env`).
+
+**Perché SQLite?** È un database SQL vero (si usano `CREATE TABLE`, `SELECT`, `INSERT`, `JOIN`… come in MySQL), ma è salvato in un solo file e non richiede di installare un programma server: basta Node.js.
 
 ---
 
@@ -77,13 +79,14 @@ Librerie npm: `express`, `express-session` (login), `mysql2` (collegamento a MyS
 esame-vibecoding/
 ├── server.js                 ← avvio del server
 ├── package.json              ← elenco librerie e comandi npm
-├── .env.example              ← modello delle impostazioni (da copiare in .env)
+├── .env.example              ← impostazioni facoltative (porta, frase segreta)
 ├── database/
 │   ├── schema.sql            ← crea tutte le tabelle
 │   ├── seed.sql              ← dati di esempio (10 tavoli, 3 reparti, menù)
-│   └── init-db.js            ← esegue i due file sopra (npm run db:init)
+│   ├── init-db.js            ← ricrea il database da zero (npm run db:init)
+│   └── linfa.db              ← il database SQLite (si crea da solo al primo avvio)
 ├── src/                      ← codice del server
-│   ├── db.js                 ← collegamento a MySQL
+│   ├── db.js                 ← collegamento al database SQLite
 │   ├── auth.js               ← controlli di login
 │   ├── utils.js              ← funzioni di aiuto (soldi in centesimi, codici…)
 │   ├── routes/
@@ -108,63 +111,50 @@ esame-vibecoding/
 
 ## 4. Installazione passo passo
 
-> Le istruzioni sono pensate per **Windows**; su Mac/Linux i passaggi sono gli stessi.
+> Serve **un solo programma: Node.js**. Il database SQLite è già incluso, non va installato niente altro.
+> Le istruzioni sono per **Windows**; su Mac/Linux i comandi sono gli stessi (si usa il Terminale).
 
-### 4.1 Installa i programmi (una volta sola)
+### 4.1 Installa Node.js (una volta sola)
 
-1. **Node.js**: scarica la versione **LTS** da <https://nodejs.org> e installala lasciando le opzioni predefinite.
-   Per controllare, apri il *Prompt dei comandi* e scrivi `node -v`: deve comparire un numero tipo `v22.x.x`.
-2. **MySQL**: hai due possibilità.
-   - **XAMPP** (più semplice): scaricalo da <https://www.apachefriends.org>, aprilo e premi **Start** accanto a **MySQL**. L'utente è `root` senza password.
-   - **MySQL Community Server** da <https://dev.mysql.com/downloads/installer/>: durante l'installazione scegli una password per `root` e annotala.
-3. **Git** (facoltativo, per scaricare il progetto): <https://git-scm.com>.
+Scarica la versione **LTS** da <https://nodejs.org> e installala lasciando le opzioni predefinite.
+Per controllare, apri il *Prompt dei comandi* e scrivi `node -v`: deve comparire un numero uguale o superiore a `v22.13`.
 
 ### 4.2 Scarica il progetto
 
-Con Git:
+Su GitHub premi **Code → Download ZIP**, poi estrai la cartella (tasto destro → *Estrai tutto*), per esempio sul Desktop.
+
+Oppure, se hai Git:
 ```bash
 git clone https://github.com/dany8998/Esame-vibecoding.git
-cd Esame-vibecoding
 ```
-Oppure su GitHub premi **Code → Download ZIP**, estrai la cartella e aprila nel Prompt dei comandi (`cd` seguito dal percorso della cartella).
 
-### 4.3 Installa le librerie
+### 4.3 Apri il Prompt dei comandi nella cartella
+
+Apri la cartella estratta (quella che contiene `package.json`), clicca sulla barra dell'indirizzo in alto, scrivi `cmd` e premi Invio.
+
+### 4.4 Installa le librerie e avvia
 
 ```bash
 npm install
-```
-Crea la cartella `node_modules` (non va su GitHub, si ricrea sempre con questo comando).
-
-### 4.4 Imposta il file `.env`
-
-Copia il file `.env.example` e rinomina la copia in **`.env`**. Aprilo con un editor (es. VS Code) e controlla i dati di MySQL:
-
-```
-DB_USER=root
-DB_PASSWORD=          ← vuota con XAMPP, oppure la password scelta installando MySQL
-```
-
-### 4.5 Crea il database
-
-Con MySQL acceso:
-```bash
-npm run db:init
-```
-Deve comparire `Fatto! Database "linfa" pronto.`
-In alternativa puoi importare a mano `database/schema.sql` e poi `database/seed.sql` da phpMyAdmin (XAMPP) o da MySQL Workbench.
-
-> ⚠️ `db:init` cancella e ricrea il database `linfa`: usalo anche quando vuoi ripartire da zero.
-
-### 4.6 Avvia
-
-```bash
 npm start
 ```
+`npm install` crea la cartella `node_modules` (non va su GitHub, si ricrea sempre con questo comando).
+Al primo `npm start` viene creato in automatico il database `database/linfa.db` con i dati di esempio.
+
 Apri il browser su:
 - **Clienti**: <http://localhost:3000/>
 - **Cassa**: <http://localhost:3000/cassa/> → utente **`cassa`**, password **`linfa2026`**
 
 Per fermare il server premi `Ctrl + C` nel Prompt dei comandi.
+
+### 4.5 Ripartire da zero (facoltativo)
+
+Per cancellare ordini, clienti e pagamenti di prova e tornare ai dati di esempio, ferma il server e scrivi:
+```bash
+npm run db:init
+```
+
+> Vuoi guardare dentro il database? Puoi aprire `database/linfa.db` con il programma gratuito [DB Browser for SQLite](https://sqlitebrowser.org) oppure con l'estensione *SQLite Viewer* di VS Code.
 
 ---
 
@@ -206,7 +196,7 @@ Il gestionale funziona davvero (database, login, ordini, conti), ma i dispositiv
 
 ## 7. Database
 
-Le tabelle sono in [`database/schema.sql`](database/schema.sql), con un commento per ognuna. In breve:
+Il database è il file `database/linfa.db` (SQLite). Le tabelle sono in [`database/schema.sql`](database/schema.sql), con un commento per ognuna. In breve:
 
 - **Utenti**: `staff_users` (cassa), `customers` (clienti).
 - **Tavoli**: `restaurant_tables`, `table_sessions` (un tavolo dall'apertura alla chiusura, con il codice del QR), `table_members` (chi è seduto al tavolo).
@@ -222,13 +212,14 @@ Tutti i calcoli dei soldi sono fatti in **centesimi interi**, per evitare errori
 
 ## 8. Scelte fatte e differenze dalle specifiche
 
-- **MySQL al posto di PostgreSQL** e **Node.js/Express + HTML/CSS/JS al posto di Next.js/React**: le specifiche lasciavano lo stack "da confermare"; queste sono le tecnologie studiate a scuola.
+- **SQLite al posto di PostgreSQL** e **Node.js/Express + HTML/CSS/JS al posto di Next.js/React**: le specifiche lasciavano lo stack "da confermare". SQLite non richiede installazioni ed è adatto a un solo locale con un solo server; il codice SQL è quasi uguale a quello di MySQL.
 - La **preferenza di tema** (chiaro/scuro) è salvata nel browser (`localStorage`), separata per cassa e landing. La **lingua** del cliente è salvata anche nel database (`customers.preferred_lang`). Per questo non c'è la tabella `interface_preferences`.
 - Lo **stato di preparazione** è salvato direttamente su ogni riga (`order_items.status`) invece che in una tabella `preparation_status` separata.
 - Per far "sedere" il cliente il QR contiene un **codice casuale di 6 caratteri** generato a ogni apertura del tavolo.
 - Quando il conto viene creato il tavolo passa **"in pagamento"**: niente più ordini o modifiche. Se serve cambiare modalità si può **annullare il conto**, ma solo se non ci sono ancora pagamenti.
 - Un tavolo aperto senza consumazioni si può chiudere con **"Chiudi tavolo"**.
 - I login sono tenuti in memoria dal server: se riavvii il server bisogna rifare l'accesso.
+- SQLite gestisce una sola transazione alla volta: il server le mette in fila (vedi `src/db.js`). Per un locale con 10 tavoli è più che sufficiente.
 - La **separazione delle reti** (Wi-Fi clienti isolato), i **backup** e l'**UPS** sono aspetti di installazione nel locale e non fanno parte del codice.
 - **Logo**: nel file attuale la "I" di LINFA sembra una "H". Il file è usato così com'è; va sostituito `public/img/logo-linfa.jpeg` quando c'è la versione corretta.
 
@@ -238,8 +229,8 @@ Tutti i calcoli dei soldi sono fatti in **centesimi interi**, per evitare errori
 
 | Messaggio | Soluzione |
 |---|---|
-| `Non riesco a collegarmi a MySQL` | MySQL non è acceso (in XAMPP premi *Start*) oppure utente/password nel file `.env` sono sbagliati. |
-| `Unknown database 'linfa'` | Non hai creato il database: esegui `npm run db:init`. |
-| `'npm' non è riconosciuto…` | Node.js non è installato o va riavviato il Prompt dei comandi dopo l'installazione. |
+| `'npm' non è riconosciuto…` | Node.js non è installato, oppure va chiuso e riaperto il Prompt dei comandi dopo l'installazione. |
+| `No such built-in module: node:sqlite` | La versione di Node.js è troppo vecchia: installa l'ultima **LTS** da nodejs.org. |
+| `npm ERR! enoent … package.json` | Il Prompt dei comandi non è nella cartella giusta: deve essere quella che contiene `package.json`. |
 | `EADDRINUSE :3000` | Il server è già aperto in un'altra finestra, oppure cambia `PORT` nel file `.env`. |
 | Il cliente vede "Ordinazioni non abilitate" | Nella cassa apri il tavolo e premi *Abilita ordini*. |

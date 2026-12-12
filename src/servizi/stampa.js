@@ -85,7 +85,7 @@ async function elaboraCoda() {
       fs.mkdirSync(cartella, { recursive: true });
       fs.writeFileSync(path.join(cartella, `ticket-${t.id}.txt`), t.content, 'utf8');
       await db.query(
-        "UPDATE print_queue SET status = 'stampato', printed_at = NOW(), attempts = attempts + 1 WHERE id = ?",
+        "UPDATE print_queue SET status = 'stampato', printed_at = datetime('now', 'localtime'), attempts = attempts + 1 WHERE id = ?",
         [t.id]);
     } catch (err) {
       console.error('Errore di stampa ticket', t.id, err.message);

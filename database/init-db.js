@@ -1,37 +1,14 @@
 // ---------------------------------------------------------------
-// Crea il database "linfa" e lo riempie con i dati di esempio.
+// Ricrea da zero il database (database/linfa.db) con i dati di esempio.
 // Si lancia con:  npm run db:init
-// (fa la stessa cosa che importare schema.sql e seed.sql da
-//  phpMyAdmin o da MySQL Workbench)
+// ATTENZIONE: cancella tutti gli ordini, i clienti e i pagamenti fatti.
+// (Non serve al primo avvio: npm start crea il database da solo.)
 // ---------------------------------------------------------------
-require('dotenv').config();
-const fs = require('fs');
 const path = require('path');
-const mysql = require('mysql2/promise');
+const fs = require('fs');
+const FILE_DB = path.join(__dirname, 'linfa.db');
 
-async function main() {
-  // Ci colleghiamo a MySQL SENZA scegliere un database, perché lo creiamo noi
-  const conn = await mysql.createConnection({
-    host: process.env.DB_HOST || 'localhost',
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    multipleStatements: true // permette di eseguire un file .sql intero
-  });
-
-  for (const file of ['schema.sql', 'seed.sql']) {
-    const sql = fs.readFileSync(path.join(__dirname, file), 'utf8');
-    console.log('Eseguo ' + file + '...');
-    await conn.query(sql);
-  }
-
-  await conn.end();
-  console.log('Fatto! Database "linfa" pronto. Ora avvia il sito con: npm start');
-}
-
-main().catch((err) => {
-  console.error('ERRORE durante la creazione del database:');
-  console.error(err.message);
-  console.error('Controlla che MySQL sia acceso e che i dati nel file .env siano giusti.');
-  process.exit(1);
-});
+// Cancelliamo il file PRIMA di caricare db.js, che altrimenti lo aprirebbe
+if (fs.existsSync(FILE_DB)) fs.unlinkSync(FILE_DB);
+require('../src/db'); // vedendo che il file manca, lo ricrea con schema.sql e seed.sql
+console.log('Fatto! Database ricreato in database/linfa.db. Ora avvia il sito con: npm start');

@@ -76,7 +76,7 @@ async function creaConto(conn, sessionId, modalita, persone) {
 
 // Situazione completa di un conto: quote con pagato/in attesa/residuo, pagamenti
 async function statoConto(conn, billId) {
-  const esecutore = conn || db.pool;
+  const esecutore = conn || db.conn;
   const [[conto]] = await esecutore.query('SELECT * FROM table_bills WHERE id = ?', [billId]);
   if (!conto) return null;
 
@@ -99,7 +99,7 @@ async function statoConto(conn, billId) {
 
   const [pagamenti] = await esecutore.query(
     `SELECT p.id, p.method_code, m.name AS metodo, m.electronic, p.amount, p.status, p.created_at,
-            GROUP_CONCAT(a.label SEPARATOR ', ') AS quote
+            GROUP_CONCAT(a.label, ', ') AS quote
        FROM payments p
        JOIN payment_methods m ON m.code = p.method_code
        LEFT JOIN payment_allocations pa ON pa.payment_id = p.id
@@ -118,7 +118,7 @@ async function registraPagamento(conn, billId, quoteScelte, metodo, importoEuro)
   const [[m]] = await conn.query('SELECT * FROM payment_methods WHERE code = ?', [metodo]);
   if (!m) throw new ErroreApp(400, 'Metodo di pagamento non valido');
 
-  const [[conto]] = await conn.query('SELECT * FROM table_bills WHERE id = ? FOR UPDATE', [billId]);
+  const [[conto]] = await conn.query('SELECT * FROM table_bills WHERE id = ?', [billId]);
   if (!conto || conto.status !== 'da_pagare') throw new ErroreApp(400, 'Il conto non accetta pagamenti');
 
   let importo = inCentesimi(importoEuro);
@@ -138,7 +138,7 @@ async function registraPagamento(conn, billId, quoteScelte, metodo, importoEuro)
   const statoPagamento = m.electronic ? 'in_attesa' : 'approvato';
   const [ris] = await conn.query(
     `INSERT INTO payments (bill_id, method_code, amount, status, confirmed_at)
-     VALUES (?, ?, ?, ?, ${m.electronic ? 'NULL' : 'NOW()'})`,
+     VALUES (?, ?, ?, ?, ${m.electronic ? 'NULL' : "datetime('now', 'localtime')"})`,
     [billId, metodo, inEuro(importo), statoPagamento]);
 
   // Distribuisce l'importo sulle quote scelte, in ordine

@@ -41,7 +41,7 @@ function generaCodiceTavolo() {
 
 // Scrive nel registro delle operazioni importanti (audit_log)
 async function registra(chi, azione, dettagli, conn) {
-  const esecutore = conn || db.pool;
+  const esecutore = conn || db.conn;
   await esecutore.query(
     'INSERT INTO audit_log (actor, action, details) VALUES (?, ?, ?)',
     [chi, azione, String(dettagli || '').slice(0, 255)]

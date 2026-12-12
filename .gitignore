@@ -7,3 +7,6 @@ stampe/
 # File di sistema
 .DS_Store
 Thumbs.db
+# Database SQLite locale (si ricrea da solo al primo avvio)
+database/linfa.db
+database/linfa.db-*
