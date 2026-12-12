@@ -141,6 +141,8 @@ async function disegnaDettaglioTavolo() {
         <img src="${d.qr}" alt="QR code del tavolo" style="max-width:100%">
         <div>Codice: <strong style="font-size:1.4rem; letter-spacing:0.2em">${s.code}</strong></div>
         <div class="piccolo"><a href="${esc(d.link)}" target="_blank">${esc(d.link)}</a></div>
+        <p><button class="piccolo secondario" id="btn-copia-link">📋 Copia link per il cliente</button></p>
+        <p class="tenue piccolo">Per provare dal computer: incolla il link in una finestra in incognito.</p>
       </div>
       <div class="carta">
         <h3>Stato</h3>
@@ -172,6 +174,14 @@ async function disegnaDettaglioTavolo() {
 
   // --- eventi ---
   document.getElementById('btn-indietro').onclick = () => { sessioneAperta = null; disegna(); };
+  document.getElementById('btn-copia-link').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(d.link);
+      toast('Link copiato: incollalo nel browser del cliente');
+    } catch {
+      prompt('Copia questo link:', d.link); // se il browser non permette la copia automatica
+    }
+  };
   const btnOrdini = document.getElementById('btn-ordini');
   if (btnOrdini) btnOrdini.onclick = () => prova(() => api(`/api/cassa/sessioni/${s.id}/ordini`, 'PATCH', { enabled: !s.orders_enabled }));
   contenuto.querySelectorAll('[data-annulla]').forEach((b) => b.onclick = () => {

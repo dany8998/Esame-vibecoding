@@ -131,8 +131,13 @@ document.getElementById('btn-esci').addEventListener('click', async () => {
 // ------------------------------------------------------------
 document.getElementById('form-codice').addEventListener('submit', async (e) => {
   e.preventDefault();
+  // Togliamo spazi e trattini che si possono scrivere per sbaglio
+  const codice = document.getElementById('codice').value.replace(/[\s-]/g, '').toUpperCase();
+  if (codice.length !== 6) {
+    return mostraErrore('errore-codice', t('codice_6').replace('{n}', codice.length));
+  }
   try {
-    const r = await api('/api/cliente/tavolo', 'POST', { code: document.getElementById('codice').value });
+    const r = await api('/api/cliente/tavolo', 'POST', { code: codice });
     tavolo = r.tavolo;
     mostraErrore('errore-codice', '');
     mostraSezione('sezione-tavolo');
