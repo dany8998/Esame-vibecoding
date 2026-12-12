@@ -145,6 +145,18 @@ Apri il browser su:
 - **Clienti**: <http://localhost:3000/>
 - **Cassa**: <http://localhost:3000/cassa/> → utente **`cassa`**, password **`linfa2026`**
 
+### Account di prova
+
+| Dove | Email / utente | Password |
+|---|---|---|
+| Cassa | `cassa` | `linfa2026` |
+| Sito clienti | `cliente@linfa.it` (Mario Rossi) | `cliente2026` |
+| Sito clienti | `cliente2@linfa.it` (Giulia Verdi) | `cliente2026` |
+
+Ci sono due clienti così puoi provare il conto alla genovese (apri il secondo in un altro browser). Puoi comunque registrare nuovi clienti dalla landing page.
+
+> Se avevi già avviato il progetto prima di questo aggiornamento, lancia `npm run db:init` per ricreare il database con i clienti di prova.
+
 Per fermare il server premi `Ctrl + C` nel Prompt dei comandi.
 
 ### 4.5 Ripartire da zero (facoltativo)
@@ -163,7 +175,7 @@ npm run db:init
 Per fare la parte del cliente e della cassa insieme usa **due browser diversi** (oppure una finestra normale e una in *navigazione anonima*): così i due login non si mescolano.
 
 1. **Cassa**: entra, clicca su un tavolo libero (es. Tavolo 5) e conferma. Compaiono il **QR** e il **codice**.
-2. **Cliente**: apri il link sotto il QR (o vai su <http://localhost:3000/> e inserisci il codice). Registrati.
+2. **Cliente**: apri il link sotto il QR (o vai su <http://localhost:3000/> e inserisci il codice). Accedi con `cliente@linfa.it` / `cliente2026` oppure registrati.
 3. **Cliente**: aggiungi qualche prodotto di reparti diversi (una pizza, una pasta, una birra) e premi **Invia ordine**.
 4. **Cassa → Comande**: vedi un ticket per ogni reparto. Premi **🔥 Avvia** su una riga.
 5. **Cliente → Il mio ordine**: la riga avviata è bloccata 🔒, le altre si possono ancora modificare o annullare.

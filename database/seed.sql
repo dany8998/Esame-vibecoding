@@ -9,6 +9,12 @@
 INSERT INTO staff_users (username, password_hash) VALUES
 ('cassa', '$2a$10$Ti1qGNJhZxhtZBubxJShqe1qZplK2Czo2PxZ3mY5ka8M9EMOnYnCG');
 
+-- Clienti di prova per il sito clienti (password per entrambi: cliente2026)
+-- Sono due, così si può provare anche il conto "alla genovese"
+INSERT INTO customers (first_name, last_name, email, password_hash, preferred_lang) VALUES
+('Mario', 'Rossi',  'cliente@linfa.it',  '$2a$10$wvIgEILPNl2uwlhZzCYCUekZdFu3Tt6FXnekHsWAOcpAu.nrVlfWW', 'it'),
+('Giulia', 'Verdi', 'cliente2@linfa.it', '$2a$10$NCAgXto8pxlHC1bhqVIv2u8gCQKRO.mGpbbsgIo9MkZksqqo.lo4C', 'it');
+
 -- I 10 tavoli interni
 INSERT INTO restaurant_tables (number, seats) VALUES
 (1, 2), (2, 2), (3, 4), (4, 4), (5, 4),
