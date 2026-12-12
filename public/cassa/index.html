@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINFA - Cassa</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <header class="barra">
+    <div class="riga">
+      <img src="/img/logo-linfa.jpeg" alt="LINFA" class="logo">
+      <strong>Gestionale · Cassa</strong>
+    </div>
+    <div class="azioni">
+      <button id="btn-tema" class="secondario" title="Tema chiaro/scuro">🌓</button>
+      <button id="btn-esci" class="secondario nascosto">Esci</button>
+    </div>
+  </header>
+
+  <main class="contenitore">
+
+    <!-- LOGIN DEL SUPER-USER -->
+    <section id="sezione-login" class="carta accesso nascosto">
+      <h2>Accesso cassa</h2>
+      <form id="form-login">
+        <label for="utente">Utente</label>
+        <input id="utente" required autocomplete="username">
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password">
+        <p><button type="submit">Entra</button></p>
+      </form>
+      <div id="errore-login" class="avviso errore nascosto" role="alert"></div>
+    </section>
+
+    <!-- GESTIONALE -->
+    <section id="sezione-app" class="nascosto">
+      <nav class="schede">
+        <button data-scheda="tavoli" class="attiva">🪑 Tavoli</button>
+        <button data-scheda="comande">🧾 Comande</button>
+        <button data-scheda="stampanti">🖨️ Stampanti</button>
+        <button data-scheda="prodotti">📋 Menù</button>
+        <button data-scheda="fiscale">🧮 Documenti fiscali</button>
+        <button data-scheda="storico">🕘 Storico</button>
+      </nav>
+      <div id="contenuto"></div>
+    </section>
+  </main>
+
+  <!-- Finestra modale riutilizzabile -->
+  <div id="modale" class="modale-sfondo nascosto">
+    <div class="modale" role="dialog" aria-modal="true">
+      <div id="modale-contenuto"></div>
+    </div>
+  </div>
+
+  <script src="/js/comune.js"></script>
+  <script src="/js/cassa.js"></script>
+</body>
+</html>
