@@ -3,8 +3,6 @@
 --  Da eseguire DOPO schema.sql
 -- =====================================================================
 
-USE linfa;
-
 -- Super-user della cassa
 --   utente:   cassa
 --   password: linfa2026   (salvata cifrata con bcrypt, non in chiaro)

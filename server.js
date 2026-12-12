@@ -10,7 +10,7 @@ require('dotenv').config(); // legge le impostazioni dal file .env
 const path = require('path');
 const express = require('express');
 const session = require('express-session');
-const db = require('./src/db');
+require('./src/db'); // apre il database SQLite (e lo crea al primo avvio)
 const { avviaPrintAgent } = require('./src/servizi/stampa');
 
 const app = express();
@@ -46,18 +46,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ errore: 'Errore interno del server', codice: 'ERRORE_SERVER' });
 });
 
-// Prima controlliamo che il database risponda, poi avviamo il server
-db.query('SELECT 1')
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`LINFA è attivo!`);
-      console.log(`  Clienti: http://localhost:${PORT}/`);
-      console.log(`  Cassa:   http://localhost:${PORT}/cassa/`);
-    });
-    avviaPrintAgent();
-  })
-  .catch((err) => {
-    console.error('Non riesco a collegarmi a MySQL:', err.message);
-    console.error('Controlla che MySQL sia acceso, che il file .env sia giusto e di aver eseguito "npm run db:init".');
-    process.exit(1);
-  });
+// Avviamo il server (il database viene aperto, o creato al primo avvio, da src/db.js)
+app.listen(PORT, () => {
+  console.log('LINFA è attivo!');
+  console.log(`  Clienti: http://localhost:${PORT}/`);
+  console.log(`  Cassa:   http://localhost:${PORT}/cassa/`);
+  console.log('Per fermarlo premi Ctrl + C');
+});
+avviaPrintAgent();

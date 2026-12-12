@@ -91,7 +91,7 @@ router.post('/tavolo', gestisci(async (req, res) => {
   if (!s) throw new ErroreApp(404, 'Codice tavolo non valido o tavolo chiuso', 'CODICE_NON_VALIDO');
   if (s.status !== 'aperta') throw new ErroreApp(400, 'Il conto di questo tavolo è già in pagamento', 'TAVOLO_IN_PAGAMENTO');
 
-  await db.query('INSERT IGNORE INTO table_members (session_id, customer_id) VALUES (?, ?)', [s.id, req.session.customerId]);
+  await db.query('INSERT OR IGNORE INTO table_members (session_id, customer_id) VALUES (?, ?)', [s.id, req.session.customerId]);
   res.json({ ok: true, tavolo: await tavoloDelCliente(req.session.customerId) });
 }));
 
@@ -215,7 +215,7 @@ async function rigaModificabile(conn, rigaId, customerId) {
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        JOIN table_sessions s ON s.id = o.session_id
-      WHERE oi.id = ? AND o.customer_id = ? FOR UPDATE`, [rigaId, customerId]);
+      WHERE oi.id = ? AND o.customer_id = ?`, [rigaId, customerId]);
   if (!r) throw new ErroreApp(404, 'Riga non trovata', 'RIGA_NON_TROVATA');
   if (r.stato_tavolo !== 'aperta') throw new ErroreApp(400, 'Il conto è già in pagamento', 'TAVOLO_IN_PAGAMENTO');
   if (r.status !== 'ricevuto') {

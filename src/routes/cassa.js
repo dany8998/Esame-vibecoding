@@ -62,7 +62,7 @@ router.get('/tavoli', gestisci(async (req, res) => {
 router.post('/tavoli/:id/apri', gestisci(async (req, res) => {
   const tableId = parseInt(req.params.id, 10);
   const sessionId = await db.transaction(async (conn) => {
-    const [[t]] = await conn.query('SELECT * FROM restaurant_tables WHERE id = ? FOR UPDATE', [tableId]);
+    const [[t]] = await conn.query('SELECT * FROM restaurant_tables WHERE id = ?', [tableId]);
     if (!t) throw new ErroreApp(404, 'Tavolo inesistente');
     const [aperte] = await conn.query("SELECT id FROM table_sessions WHERE table_id = ? AND status <> 'chiusa'", [tableId]);
     if (aperte.length) throw new ErroreApp(400, 'Il tavolo è già aperto');
@@ -109,18 +109,18 @@ router.get('/sessioni/:id', gestisci(async (req, res) => {
   const link = `${req.protocol}://${req.get('host')}/?t=${s.code}`;
   const qr = await QRCode.toDataURL(link, { margin: 1, width: 220 });
 
-  const { totale } = await conto.totaliSessione(db.pool, s.id);
+  const { totale } = await conto.totaliSessione(db.conn, s.id);
   res.json({ sessione: s, clienti, righe, totale: inEuro(totale), conto: statoConto, link, qr });
 }));
 
 // Chiude un tavolo aperto per sbaglio o dove nessuno ha ordinato
 router.post('/sessioni/:id/chiudi-vuoto', gestisci(async (req, res) => {
   await db.transaction(async (conn) => {
-    const [[s]] = await conn.query("SELECT * FROM table_sessions WHERE id = ? AND status = 'aperta' FOR UPDATE", [req.params.id]);
+    const [[s]] = await conn.query("SELECT * FROM table_sessions WHERE id = ? AND status = 'aperta'", [req.params.id]);
     if (!s) throw new ErroreApp(400, 'Tavolo non aperto');
     const { totale } = await conto.totaliSessione(conn, s.id);
     if (totale > 0) throw new ErroreApp(400, 'Il tavolo ha consumazioni: crea il conto per chiuderlo');
-    await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = NOW() WHERE id = ?", [s.id]);
+    await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = datetime('now', 'localtime') WHERE id = ?", [s.id]);
     await registra('cassa', 'chiusura_tavolo_vuoto', `sessione #${s.id}`, conn);
   });
   res.json({ ok: true });
@@ -152,7 +152,7 @@ const PROSSIMO_STATO = { ricevuto: 'in_preparazione', in_preparazione: 'pronto',
 // Avanza lo stato di una riga (Ricevuto -> In preparazione -> Pronto -> Consegnato)
 router.patch('/righe/:id/stato', gestisci(async (req, res) => {
   await db.transaction(async (conn) => {
-    const [[r]] = await conn.query('SELECT * FROM order_items WHERE id = ? FOR UPDATE', [req.params.id]);
+    const [[r]] = await conn.query('SELECT * FROM order_items WHERE id = ?', [req.params.id]);
     if (!r) throw new ErroreApp(404, 'Riga non trovata');
     const nuovo = PROSSIMO_STATO[r.status];
     if (!nuovo || req.body.status !== nuovo) throw new ErroreApp(400, `Passaggio di stato non consentito da "${r.status}"`);
@@ -176,7 +176,7 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
     const [[r]] = await conn.query(
       `SELECT oi.*, s.status AS stato_tavolo FROM order_items oi
          JOIN orders o ON o.id = oi.order_id JOIN table_sessions s ON s.id = o.session_id
-        WHERE oi.id = ? FOR UPDATE`, [req.params.id]);
+        WHERE oi.id = ?`, [req.params.id]);
     if (!r) throw new ErroreApp(404, 'Riga non trovata');
     if (r.stato_tavolo !== 'aperta') throw new ErroreApp(400, 'Il conto è già in pagamento: annulla prima il conto');
     if (r.status !== 'ricevuto') throw new ErroreApp(409, 'La riga è già in preparazione: non si può annullare');
@@ -212,7 +212,7 @@ router.patch('/stampanti/:id', gestisci(async (req, res) => {
 router.post('/stampa/:id/ristampa', gestisci(async (req, res) => {
   await db.query(
     `INSERT INTO print_queue (ticket_id, department_id, kind, content)
-     SELECT ticket_id, department_id, kind, CONCAT('(RISTAMPA)\n', content) FROM print_queue WHERE id = ?`, [req.params.id]);
+     SELECT ticket_id, department_id, kind, '(RISTAMPA)' || char(10) || content FROM print_queue WHERE id = ?`, [req.params.id]);
   res.json({ ok: true });
 }));
 
@@ -252,7 +252,7 @@ async function salvaTraduzioni(conn, id, p) {
   for (const lang of ['it', 'en']) {
     await conn.query(
       `INSERT INTO product_translations (product_id, lang, name, description) VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description)`,
+       ON CONFLICT (product_id, lang) DO UPDATE SET name = excluded.name, description = excluded.description`,
       [id, lang, p['name_' + lang], p['description_' + lang]]);
   }
 }
@@ -297,7 +297,7 @@ router.delete('/prodotti/:id', gestisci(async (req, res) => {
 // Crea il conto scegliendo la modalità: { mode: 'unico'|'romana'|'genovese', people: 3 }
 router.post('/sessioni/:id/conto', gestisci(async (req, res) => {
   const billId = await db.transaction(async (conn) => {
-    const [[s]] = await conn.query('SELECT * FROM table_sessions WHERE id = ? FOR UPDATE', [req.params.id]);
+    const [[s]] = await conn.query('SELECT * FROM table_sessions WHERE id = ?', [req.params.id]);
     if (!s || s.status !== 'aperta') throw new ErroreApp(400, 'Il tavolo non è aperto o ha già un conto');
     const id = await conto.creaConto(conn, s.id, req.body.mode, req.body.people);
     // Da ora il tavolo è "in pagamento": niente più ordini né modifiche
@@ -311,7 +311,7 @@ router.post('/sessioni/:id/conto', gestisci(async (req, res) => {
 // Annulla il conto (per cambiare modalità) se non ci sono pagamenti approvati
 router.delete('/sessioni/:id/conto', gestisci(async (req, res) => {
   await db.transaction(async (conn) => {
-    const [[b]] = await conn.query('SELECT * FROM table_bills WHERE session_id = ? FOR UPDATE', [req.params.id]);
+    const [[b]] = await conn.query('SELECT * FROM table_bills WHERE session_id = ?', [req.params.id]);
     if (!b || b.status === 'chiuso') throw new ErroreApp(400, 'Nessun conto da annullare');
     const [[{ n }]] = await conn.query(
       "SELECT COUNT(*) AS n FROM payments WHERE bill_id = ? AND status IN ('approvato','in_attesa')", [b.id]);
@@ -338,9 +338,9 @@ router.post('/conti/:id/pagamenti', gestisci(async (req, res) => {
 router.post('/pagamenti/:id/esito', gestisci(async (req, res) => {
   const esito = req.body.esito === 'approvato' ? 'approvato' : 'rifiutato';
   await db.transaction(async (conn) => {
-    const [[p]] = await conn.query('SELECT * FROM payments WHERE id = ? FOR UPDATE', [req.params.id]);
+    const [[p]] = await conn.query('SELECT * FROM payments WHERE id = ?', [req.params.id]);
     if (!p || p.status !== 'in_attesa') throw new ErroreApp(400, 'Pagamento non in attesa di esito');
-    await conn.query('UPDATE payments SET status = ?, confirmed_at = NOW() WHERE id = ?', [esito, p.id]);
+    await conn.query("UPDATE payments SET status = ?, confirmed_at = datetime('now', 'localtime') WHERE id = ?", [esito, p.id]);
     await conto.aggiornaStatoConto(conn, p.bill_id);
     await registra('cassa', 'esito_pagamento', `pagamento #${p.id} ${esito}`, conn);
   });
@@ -350,7 +350,7 @@ router.post('/pagamenti/:id/esito', gestisci(async (req, res) => {
 // Chiusura: solo con saldo zero. Invia al RT simulato e chiude il tavolo.
 router.post('/conti/:id/chiudi', gestisci(async (req, res) => {
   const esito = await db.transaction(async (conn) => {
-    const [[b]] = await conn.query('SELECT * FROM table_bills WHERE id = ? FOR UPDATE', [req.params.id]);
+    const [[b]] = await conn.query('SELECT * FROM table_bills WHERE id = ?', [req.params.id]);
     if (!b) throw new ErroreApp(404, 'Conto non trovato');
     if (b.status === 'chiuso') throw new ErroreApp(400, 'Conto già chiuso');
     const stato = await conto.statoConto(conn, b.id);
@@ -367,7 +367,7 @@ router.post('/conti/:id/chiudi', gestisci(async (req, res) => {
       return doc; // salviamo comunque il tentativo fallito (commit), ma non chiudiamo
     }
     await conn.query("UPDATE table_bills SET status = 'chiuso' WHERE id = ?", [b.id]);
-    await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = NOW() WHERE id = ?", [b.session_id]);
+    await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = datetime('now', 'localtime') WHERE id = ?", [b.session_id]);
     await registra('cassa', 'chiusura_conto', `conto #${b.id} doc. ${doc.numero}`, conn);
     return doc;
   });
