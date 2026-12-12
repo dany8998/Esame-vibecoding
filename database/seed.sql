@@ -45,6 +45,7 @@ INSERT INTO fiscal_devices (name, model, serial) VALUES
 
 -- ---------------------------------------------------------------------
 -- MENÙ (massimo 10 prodotti per reparto)
+-- Le caratteristiche "senza glutine" e "piccante" sono impostate in fondo al file
 -- ---------------------------------------------------------------------
 
 -- PIZZERIA (reparto 1)
@@ -113,3 +114,11 @@ INSERT INTO product_translations (product_id, lang, name, description) VALUES
 (27, 'en', 'Glass of wine', 'Red or white, certified vegan wine'),
 (28, 'it', 'Bottiglia di vino', 'Rosso o bianco, vino vegano certificato'),
 (28, 'en', 'Bottle of wine', 'Red or white, certified vegan wine');
+
+-- ---------------------------------------------------------------------
+-- CARATTERISTICHE DEI PRODOTTI (icone e filtri nel menù)
+-- ---------------------------------------------------------------------
+-- Senza glutine: insalata, patatine e quasi tutte le bevande (non la birra)
+UPDATE products SET gluten_free = 1 WHERE id IN (15, 16, 21, 22, 24, 25, 26, 27, 28);
+-- Piccanti: diavola vegetale, patatine alla paprika
+UPDATE products SET spicy = 1 WHERE id IN (5, 16);

@@ -94,6 +94,8 @@ CREATE TABLE products (
   price         REAL NOT NULL,
   available     INTEGER NOT NULL DEFAULT 1,
   sort_order    INTEGER NOT NULL DEFAULT 0,
+  gluten_free   INTEGER NOT NULL DEFAULT 0,      -- 1 = senza glutine
+  spicy         INTEGER NOT NULL DEFAULT 0,      -- 1 = piccante
   FOREIGN KEY (department_id) REFERENCES departments(id)
 );
 

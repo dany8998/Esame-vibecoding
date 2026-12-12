@@ -25,6 +25,8 @@
   --errore: #A33A2A;
   --ombra: 0 2px 10px rgba(36, 75, 61, 0.10);
   --raggio: 12px;
+  --tavolo-occupato: #E3EFE2;
+  --tavolo-pagamento: #F6E4D8;
 }
 
 /* Tema SCURO: si attiva con <html data-tema="scuro"> */
@@ -42,6 +44,8 @@
   --attenzione: #F2C46B;
   --errore: #FF9C8A;
   --ombra: 0 2px 10px rgba(0, 0, 0, 0.4);
+  --tavolo-occupato: #1F3A28;
+  --tavolo-pagamento: #3D2A20;
 }
 
 * { box-sizing: border-box; }
@@ -162,11 +166,29 @@ pre.scontrino {
 #carrello-righe { max-height: 30vh; overflow-y: auto; }
 
 /* =============== CASSA =============== */
-.tavolo { cursor: pointer; text-align: left; color: var(--testo); background: var(--superficie); border: 2px solid var(--bordo); border-radius: var(--raggio); padding: 1rem; }
+.tavolo { cursor: pointer; text-align: left; color: var(--testo); background: var(--superficie); border: 2px solid var(--bordo); border-radius: var(--raggio); padding: 1rem; font-weight: 400; }
 .tavolo h3 { margin-bottom: 0.3rem; }
-.tavolo.libero { border-style: dashed; }
-.tavolo.aperta { border-color: var(--primario); }
-.tavolo.in_pagamento { border-color: var(--accento); }
+.etichetta-tavolo { font-weight: 700; margin: 0.2rem 0; }
+
+/* Mappa dei tavoli: ogni stato ha colore di sfondo, bordo, icona e testo */
+.tavolo.libero, .legenda.libero { background: var(--superficie); border-style: dashed; }
+.tavolo.aperta, .legenda.aperta { background: var(--tavolo-occupato); border-color: var(--ok); }
+.tavolo.in_pagamento, .legenda.in_pagamento { background: var(--tavolo-pagamento); border-color: var(--accento); }
+.legenda { border: 2px solid var(--bordo); border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.85rem; font-weight: 600; }
+
+/* Timer delle comande */
+.timer { font-size: 0.85rem; font-weight: 700; color: var(--testo-tenue); white-space: nowrap; }
+.ticket.in-ritardo { border: 2px solid var(--errore); }
+.ticket.in-ritardo .timer { color: var(--errore); }
+
+/* Riepilogo della giornata */
+.numero-grande strong { display: block; font-size: 1.7rem; color: var(--primario); }
+.barra-top { margin: 0.7rem 0; }
+.barra-sfondo { height: 10px; background: var(--superficie-2); border-radius: 999px; overflow: hidden; margin-top: 0.3rem; }
+.barra-piena { height: 100%; background: var(--sage); border-radius: 999px; }
+
+/* Icone delle caratteristiche dei prodotti */
+.caratteristica { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--superficie-2); border: 1px solid var(--bordo); color: var(--testo); white-space: nowrap; }
 .ticket { border: 1px solid var(--bordo); border-radius: 8px; padding: 0.8rem; background: var(--superficie-2); }
 .ticket .voce { margin: 0.6rem 0; padding-top: 0.5rem; border-top: 1px dashed var(--bordo); }
 
