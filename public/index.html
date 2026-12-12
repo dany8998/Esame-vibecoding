@@ -56,6 +56,11 @@
           <input id="reg-password" type="password" required minlength="8" autocomplete="new-password">
           <small class="tenue" data-i18n="password_aiuto"></small>
           <p class="tenue piccolo" data-i18n="privacy"></p>
+          <details class="informativa">
+            <summary data-i18n="privacy_titolo">Informativa privacy (sintesi)</summary>
+            <p class="piccolo" data-i18n="privacy_testo"></p>
+          </details>
+          <label class="casella"><input type="checkbox" id="reg-privacy" required> <span data-i18n="privacy_accetto">Ho letto e accetto l'informativa privacy</span></label>
           <p><button type="submit" data-i18n="crea_account">Crea account</button></p>
         </form>
         <div id="errore-accesso" class="avviso errore nascosto" role="alert"></div>

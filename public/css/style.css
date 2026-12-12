@@ -1,64 +1,77 @@
 /* =============================================================
    LINFA - Foglio di stile comune (landing page + cassa)
    I colori sono "variabili CSS": il tema scuro cambia solo le variabili.
-   Palette dalle specifiche: Forest, Sage, Oat, Terracotta
+
+   Palette ufficiale (specifiche v2, par. 4.2):
+     Verde Bosco  #244B3D  colore principale (logo, titoli, pulsanti)
+     Verde Salvia #78916C  colore secondario (accenti, stati positivi)
+     Avorio       #F0E8D8  sfondo del tema chiaro
+   Tutti i testi rispettano il contrasto WCAG AA (almeno 4,5:1).
+   Il Verde Salvia su Avorio ha contrasto 2,8:1: si usa solo per decorazioni
+   (barre, bordi), mai per il testo.
+   Gli unici colori fuori palette sono quelli "funzionali" degli stati
+   (attenzione, errore), sempre accompagnati da icona e testo.
    ============================================================= */
 
 :root {
-  --forest: #244B3D;
-  --sage: #78916C;
-  --oat: #D7B98E;
-  --terracotta: #B66F4C;
+  --verde-bosco: #244B3D;
+  --verde-salvia: #78916C;
+  --avorio: #F0E8D8;
+  --sage: var(--verde-salvia);
 
   /* Tema CHIARO (predefinito) */
-  --sfondo: #FBF5EA;
-  --superficie: #FFFFFF;
-  --superficie-2: #F3EADB;
-  --testo: #1F2A24;
-  --testo-tenue: #5B6660;
-  --bordo: #E2D6C2;
-  --primario: var(--forest);
+  --sfondo: var(--avorio);
+  --superficie: #FBF8F1;          /* avorio più chiaro per le schede */
+  --superficie-2: #E8DEC9;        /* avorio più scuro per campi e riquadri */
+  --testo: #1B2B23;               /* contrasto su avorio: 12:1 */
+  --testo-tenue: #4E5B53;         /* contrasto su avorio: 5,8:1*/
+  --bordo: #D6CBB3;
+  --primario: var(--verde-bosco); /* contrasto su avorio: 8:1 */
   --primario-testo: #FFFFFF;
-  --accento: #9A5535;            /* terracotta scurita per il contrasto AA */
-  --ok: #2E6B3F;
-  --attenzione: #8A5A00;
+  --accento: #8A5A1F;             /* ocra scuro, solo per lo stato "in pagamento" */
+  --ok: #2F5D3A;
+  --attenzione: #7A5200;
   --errore: #A33A2A;
   --ombra: 0 2px 10px rgba(36, 75, 61, 0.10);
   --raggio: 12px;
-  --tavolo-occupato: #E3EFE2;
-  --tavolo-pagamento: #F6E4D8;
+  --tavolo-occupato: #DCE8D8;
+  --tavolo-pagamento: #F1DFC4;
+
+  /* Tipografia: serif elegante per logo e titoli, sans-serif per l'interfaccia */
+  --font-titoli: "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-testo: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Tema SCURO: si attiva con <html data-tema="scuro"> */
+/* Tema SCURO: superfici verde notte con Salvia e Avorio (si attiva con <html data-tema="scuro">) */
 [data-tema="scuro"] {
-  --sfondo: #121A16;
-  --superficie: #1B2620;
-  --superficie-2: #24322A;
-  --testo: #EEF2EC;
-  --testo-tenue: #B4C0B6;
-  --bordo: #34463B;
-  --primario: #8FB283;
-  --primario-testo: #10180F;
-  --accento: #E3A27F;
-  --ok: #8FD19E;
+  --sfondo: #0F1A15;
+  --superficie: #17241D;
+  --superficie-2: #213128;
+  --testo: #F0E8D8;               /* avorio: contrasto 14,6:1 */
+  --testo-tenue: #C5C9BC;         /* contrasto 10,5:1 */
+  --bordo: #34483D;
+  --primario: #A3BD97;            /* salvia schiarita: contrasto 8,7:1 */
+  --primario-testo: #0F1A15;
+  --accento: #E2B776;
+  --ok: #A3D3A8;
   --attenzione: #F2C46B;
   --errore: #FF9C8A;
   --ombra: 0 2px 10px rgba(0, 0, 0, 0.4);
   --tavolo-occupato: #1F3A28;
-  --tavolo-pagamento: #3D2A20;
+  --tavolo-pagamento: #3B2E1A;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  font-family: var(--font-testo);
   background: var(--sfondo);
   color: var(--testo);
   line-height: 1.5;
 }
 
-h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; color: var(--primario); margin-top: 0; }
+h1, h2, h3 { font-family: var(--font-titoli); color: var(--primario); margin-top: 0; letter-spacing: 0.01em; }
 a { color: var(--primario); }
 .nascosto { display: none !important; }
 .tenue { color: var(--testo-tenue); }
@@ -155,7 +168,8 @@ pre.scontrino {
 .accesso { max-width: 460px; margin: 0 auto; }
 
 .prodotto { display: flex; flex-direction: column; gap: 0.4rem; }
-.prodotto .prezzo { font-weight: 700; color: var(--accento); }
+.prodotto .prezzo { font-weight: 700; color: var(--primario); font-size: 1.05rem; }
+.prodotto .allergeni { font-size: 0.8rem; color: var(--testo-tenue); }
 .prodotto .descrizione { color: var(--testo-tenue); font-size: 0.92rem; flex: 1; }
 
 .carrello {
@@ -195,3 +209,11 @@ pre.scontrino {
 @media print {
   .barra, .schede, button { display: none !important; }
 }
+
+/* Informativa privacy e caselle di spunta */
+.informativa { margin: 0.6rem 0; padding: 0.5rem 0.8rem; border: 1px solid var(--bordo); border-radius: 8px; background: var(--superficie-2); }
+.informativa summary { cursor: pointer; font-weight: 600; color: var(--primario); }
+label.casella { display: flex; gap: 0.5rem; align-items: flex-start; font-weight: 600; }
+label.casella input { margin-top: 0.3rem; }
+fieldset.allergeni-form { border: 1px solid var(--bordo); border-radius: 8px; margin-top: 0.8rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+fieldset.allergeni-form label { font-weight: 400; margin: 0.2rem 0; }

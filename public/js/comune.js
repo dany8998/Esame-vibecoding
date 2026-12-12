@@ -47,13 +47,16 @@ function impostaTema(chiave, tema) {
   document.documentElement.dataset.tema = tema;
   localStorage.setItem(chiave, tema);
 }
-function inizializzaTema(chiave, pulsante) {
+// Il tema viene salvato nel browser e, dopo il login, anche nel database
+// (tabella interface_preferences) tramite la funzione "salvaSulServer".
+function inizializzaTema(chiave, pulsante, salvaSulServer) {
   const salvato = localStorage.getItem(chiave);
   const preferitoDalSistema = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'scuro' : 'chiaro';
   impostaTema(chiave, salvato || preferitoDalSistema);
   pulsante.addEventListener('click', () => {
     const nuovo = document.documentElement.dataset.tema === 'scuro' ? 'chiaro' : 'scuro';
     impostaTema(chiave, nuovo);
+    if (salvaSulServer) salvaSulServer(nuovo);
   });
 }
 

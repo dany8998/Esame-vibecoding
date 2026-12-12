@@ -5,7 +5,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
-const { ErroreApp, gestisci, registra, inCentesimi, inEuro } = require('../utils');
+const { ErroreApp, gestisci, registra, registraStato, inCentesimi, inEuro } = require('../utils');
 const { richiediCliente } = require('../auth');
 const { accodaComanda, accodaVariazione } = require('../servizi/stampa');
 
@@ -14,9 +14,13 @@ const router = express.Router();
 // ---------------- REGISTRAZIONE E LOGIN ----------------
 
 router.post('/registrazione', gestisci(async (req, res) => {
-  const { first_name, last_name, email, password, lang } = req.body;
+  const { first_name, last_name, email, password, lang, privacy } = req.body;
   if (!first_name || !last_name || !email || !password) {
     throw new ErroreApp(400, 'Compila tutti i campi', 'CAMPI_MANCANTI');
+  }
+  // Senza aver letto e accettato l'informativa privacy non ci si può registrare
+  if (privacy !== true) {
+    throw new ErroreApp(400, "Devi accettare l'informativa privacy", 'PRIVACY_MANCANTE');
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ErroreApp(400, 'Email non valida', 'EMAIL_NON_VALIDA');
@@ -30,7 +34,8 @@ router.post('/registrazione', gestisci(async (req, res) => {
   // La password NON si salva mai in chiaro: salviamo solo il suo "hash" bcrypt
   const hash = await bcrypt.hash(String(password), 10);
   const ris = await db.query(
-    'INSERT INTO customers (first_name, last_name, email, password_hash, preferred_lang) VALUES (?, ?, ?, ?, ?)',
+    `INSERT INTO customers (first_name, last_name, email, password_hash, preferred_lang, privacy_accepted_at)
+     VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))`,
     [first_name.trim(), last_name.trim(), email.toLowerCase().trim(), hash, lang === 'en' ? 'en' : 'it']);
 
   req.session.customerId = ris.insertId;
@@ -73,7 +78,18 @@ router.get('/me', gestisci(async (req, res) => {
   const [c] = await db.query(
     'SELECT id, first_name, last_name, email, preferred_lang FROM customers WHERE id = ?', [req.session.customerId]);
   if (!c) { delete req.session.customerId; throw new ErroreApp(401, 'Sessione scaduta', 'NON_AUTENTICATO'); }
-  res.json({ cliente: c, tavolo: await tavoloDelCliente(c.id) });
+  const [pref] = await db.query(
+    "SELECT theme FROM interface_preferences WHERE interface = 'cliente' AND user_id = ?", [c.id]);
+  res.json({ cliente: c, tavolo: await tavoloDelCliente(c.id), tema: pref ? pref.theme : null });
+}));
+
+// Salva il tema chiaro/scuro scelto dal cliente (tabella interface_preferences)
+router.patch('/tema', gestisci(async (req, res) => {
+  const tema = req.body.tema === 'scuro' ? 'scuro' : 'chiaro';
+  await db.query(
+    `INSERT INTO interface_preferences (interface, user_id, theme) VALUES ('cliente', ?, ?)
+     ON CONFLICT (interface, user_id) DO UPDATE SET theme = excluded.theme`, [req.session.customerId, tema]);
+  res.json({ ok: true });
 }));
 
 // Salva la lingua preferita del cliente
@@ -101,7 +117,7 @@ router.get('/menu', gestisci(async (req, res) => {
   const lang = req.query.lang === 'en' ? 'en' : 'it';
   const reparti = await db.query('SELECT id, code, name_it, name_en FROM departments ORDER BY id');
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, p.gluten_free, p.spicy, t.name, t.description
+    `SELECT p.id, p.department_id, p.price, p.gluten_free, p.spicy, p.allergens, t.name, t.description
        FROM products p
        JOIN product_translations t ON t.product_id = p.id AND t.lang = ?
       WHERE p.available = TRUE
@@ -155,10 +171,11 @@ router.post('/ordini', gestisci(async (req, res) => {
         const [t] = await conn.query('INSERT INTO preparation_tickets (order_id, department_id) VALUES (?, ?)', [ordine.insertId, p.department_id]);
         ticketPerReparto.set(p.department_id, t.insertId);
       }
-      await conn.query(
+      const [riga] = await conn.query(
         `INSERT INTO order_items (order_id, ticket_id, product_id, department_id, product_name, unit_price, quantity, note)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [ordine.insertId, ticketPerReparto.get(p.department_id), p.id, p.department_id, p.name, p.price, i.quantity, i.note]);
+      await registraStato(conn, riga.insertId, null, 'ricevuto', `cliente #${customerId}`);
     }
     // Mettiamo in coda di stampa un ticket per reparto
     for (const ticketId of ticketPerReparto.values()) await accodaComanda(conn, ticketId);
@@ -243,6 +260,7 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
   await db.transaction(async (conn) => {
     const r = await rigaModificabile(conn, req.params.id, req.session.customerId);
     await conn.query("UPDATE order_items SET status = 'annullato' WHERE id = ?", [r.id]);
+    await registraStato(conn, r.id, 'ricevuto', 'annullato', `cliente #${req.session.customerId}`);
     await accodaVariazione(conn, r.id, `ANNULLATO (${r.quantity} x)`);
     await registra(`cliente #${req.session.customerId}`, 'annullo_riga', `riga #${r.id}`, conn);
   });

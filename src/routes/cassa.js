@@ -6,7 +6,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const QRCode = require('qrcode');
 const db = require('../db');
-const { ErroreApp, gestisci, registra, generaCodiceTavolo, inCentesimi, inEuro } = require('../utils');
+const { ErroreApp, gestisci, registra, registraStato, ALLERGENI, generaCodiceTavolo, inCentesimi, inEuro } = require('../utils');
 const { richiediCassa } = require('../auth');
 const { accodaVariazione } = require('../servizi/stampa');
 const conto = require('../servizi/conto');
@@ -32,12 +32,24 @@ router.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/me', (req, res) => {
-  res.json({ autenticato: !!req.session.staffId });
-});
+router.get('/me', gestisci(async (req, res) => {
+  if (!req.session.staffId) return res.json({ autenticato: false });
+  const [pref] = await db.query(
+    "SELECT theme FROM interface_preferences WHERE interface = 'cassa' AND user_id = ?", [req.session.staffId]);
+  res.json({ autenticato: true, tema: pref ? pref.theme : null });
+}));
 
 // Da qui in poi serve il login della cassa
 router.use(richiediCassa);
+
+// Salva il tema chiaro/scuro della cassa (indipendente da quello dei clienti)
+router.patch('/tema', gestisci(async (req, res) => {
+  const tema = req.body.tema === 'scuro' ? 'scuro' : 'chiaro';
+  await db.query(
+    `INSERT INTO interface_preferences (interface, user_id, theme) VALUES ('cassa', ?, ?)
+     ON CONFLICT (interface, user_id) DO UPDATE SET theme = excluded.theme`, [req.session.staffId, tema]);
+  res.json({ ok: true });
+}));
 
 // ---------------- TAVOLI ----------------
 
@@ -157,6 +169,7 @@ router.patch('/righe/:id/stato', gestisci(async (req, res) => {
     const nuovo = PROSSIMO_STATO[r.status];
     if (!nuovo || req.body.status !== nuovo) throw new ErroreApp(400, `Passaggio di stato non consentito da "${r.status}"`);
     await conn.query('UPDATE order_items SET status = ? WHERE id = ?', [nuovo, r.id]);
+    await registraStato(conn, r.id, r.status, nuovo, 'cassa');
     if (nuovo === 'in_preparazione') await registra('cassa', 'blocco_preparazione', `riga #${r.id} ${r.product_name}`, conn);
   });
   res.json({ ok: true });
@@ -164,9 +177,15 @@ router.patch('/righe/:id/stato', gestisci(async (req, res) => {
 
 // Avvia la preparazione di tutto un ticket di reparto in un colpo solo
 router.post('/ticket/:id/avvia', gestisci(async (req, res) => {
-  const ris = await db.query(
-    "UPDATE order_items SET status = 'in_preparazione' WHERE ticket_id = ? AND status = 'ricevuto'", [req.params.id]);
-  await registra('cassa', 'blocco_preparazione', `ticket #${req.params.id} (${ris.affectedRows} righe)`);
+  const n = await db.transaction(async (conn) => {
+    const [righe] = await conn.query("SELECT id FROM order_items WHERE ticket_id = ? AND status = 'ricevuto'", [req.params.id]);
+    for (const r of righe) {
+      await conn.query("UPDATE order_items SET status = 'in_preparazione' WHERE id = ?", [r.id]);
+      await registraStato(conn, r.id, 'ricevuto', 'in_preparazione', 'cassa');
+    }
+    return righe.length;
+  });
+  await registra('cassa', 'blocco_preparazione', `ticket #${req.params.id} (${n} righe)`);
   res.json({ ok: true });
 }));
 
@@ -181,10 +200,17 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
     if (r.stato_tavolo !== 'aperta') throw new ErroreApp(400, 'Il conto è già in pagamento: annulla prima il conto');
     if (r.status !== 'ricevuto') throw new ErroreApp(409, 'La riga è già in preparazione: non si può annullare');
     await conn.query("UPDATE order_items SET status = 'annullato' WHERE id = ?", [r.id]);
+    await registraStato(conn, r.id, 'ricevuto', 'annullato', 'cassa');
     await accodaVariazione(conn, r.id, `ANNULLATO (${r.quantity} x)`);
     await registra('cassa', 'annullo_riga', `riga #${r.id} ${r.product_name}`, conn);
   });
   res.json({ ok: true });
+}));
+
+// Storico dei cambi di stato di una riga
+router.get('/righe/:id/storico', gestisci(async (req, res) => {
+  res.json(await db.query(
+    'SELECT from_status, to_status, actor, created_at FROM preparation_status WHERE order_item_id = ? ORDER BY id', [req.params.id]));
 }));
 
 // ---------------- STAMPANTI ----------------
@@ -222,7 +248,7 @@ const MAX_PRODOTTI_PER_REPARTO = 10;
 
 router.get('/prodotti', gestisci(async (req, res) => {
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order, p.gluten_free, p.spicy,
+    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order, p.gluten_free, p.spicy, p.allergens,
             it.name AS name_it, it.description AS description_it,
             en.name AS name_en, en.description AS description_en
        FROM products p
@@ -230,7 +256,7 @@ router.get('/prodotti', gestisci(async (req, res) => {
        LEFT JOIN product_translations en ON en.product_id = p.id AND en.lang = 'en'
       ORDER BY p.department_id, p.sort_order, p.id`);
   const reparti = await db.query('SELECT id, name_it FROM departments ORDER BY id');
-  res.json({ prodotti, reparti, max: MAX_PRODOTTI_PER_REPARTO });
+  res.json({ prodotti, reparti, max: MAX_PRODOTTI_PER_REPARTO, allergeni: ALLERGENI });
 }));
 
 function leggiProdotto(body) {
@@ -245,6 +271,12 @@ function leggiProdotto(body) {
     description_it: String(body.description_it || '').trim(),
     description_en: String(body.description_en || '').trim()
   };
+  // Allergeni: teniamo solo quelli dell'elenco ufficiale
+  const scelti = Array.isArray(body.allergens) ? body.allergens : String(body.allergens || '').split(',');
+  p.allergens = ALLERGENI.filter((a) => scelti.includes(a)).join(',');
+  if (p.gluten_free && p.allergens.includes('glutine')) {
+    throw new ErroreApp(400, 'Un prodotto con l\'allergene glutine non può essere "senza glutine"');
+  }
   if (!p.department_id || !p.name_it || !p.name_en) throw new ErroreApp(400, 'Reparto e nomi IT/EN sono obbligatori');
   if (!(p.price > 0) || p.price > 999) throw new ErroreApp(400, 'Prezzo non valido');
   return p;
@@ -265,8 +297,8 @@ router.post('/prodotti', gestisci(async (req, res) => {
     const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
     if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     const [ris] = await conn.query(
-      'INSERT INTO products (department_id, price, available, sort_order, gluten_free, spicy) VALUES (?, ?, ?, ?, ?, ?)',
-      [p.department_id, p.price, p.available, n + 1, p.gluten_free, p.spicy]);
+      'INSERT INTO products (department_id, price, available, sort_order, gluten_free, spicy, allergens) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [p.department_id, p.price, p.available, n + 1, p.gluten_free, p.spicy, p.allergens]);
     await salvaTraduzioni(conn, ris.insertId, p);
   });
   res.status(201).json({ ok: true });
@@ -281,8 +313,8 @@ router.put('/prodotti/:id', gestisci(async (req, res) => {
       const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
       if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     }
-    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ?, gluten_free = ?, spicy = ? WHERE id = ?',
-      [p.department_id, p.price, p.available, p.gluten_free, p.spicy, vecchio.id]);
+    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ?, gluten_free = ?, spicy = ?, allergens = ? WHERE id = ?',
+      [p.department_id, p.price, p.available, p.gluten_free, p.spicy, p.allergens, vecchio.id]);
     await salvaTraduzioni(conn, vecchio.id, p);
   });
   res.json({ ok: true });

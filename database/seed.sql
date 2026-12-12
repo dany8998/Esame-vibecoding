@@ -11,9 +11,9 @@ INSERT INTO staff_users (username, password_hash) VALUES
 
 -- Clienti di prova per il sito clienti (password per entrambi: cliente2026)
 -- Sono due, così si può provare anche il conto "alla genovese"
-INSERT INTO customers (first_name, last_name, email, password_hash, preferred_lang) VALUES
-('Mario', 'Rossi',  'cliente@linfa.it',  '$2a$10$wvIgEILPNl2uwlhZzCYCUekZdFu3Tt6FXnekHsWAOcpAu.nrVlfWW', 'it'),
-('Giulia', 'Verdi', 'cliente2@linfa.it', '$2a$10$NCAgXto8pxlHC1bhqVIv2u8gCQKRO.mGpbbsgIo9MkZksqqo.lo4C', 'it');
+INSERT INTO customers (first_name, last_name, email, password_hash, preferred_lang, privacy_accepted_at) VALUES
+('Mario', 'Rossi',  'cliente@linfa.it',  '$2a$10$wvIgEILPNl2uwlhZzCYCUekZdFu3Tt6FXnekHsWAOcpAu.nrVlfWW', 'it', datetime('now', 'localtime')),
+('Giulia', 'Verdi', 'cliente2@linfa.it', '$2a$10$NCAgXto8pxlHC1bhqVIv2u8gCQKRO.mGpbbsgIo9MkZksqqo.lo4C', 'it', datetime('now', 'localtime'));
 
 -- I 10 tavoli interni
 INSERT INTO restaurant_tables (number, seats) VALUES
@@ -122,3 +122,14 @@ INSERT INTO product_translations (product_id, lang, name, description) VALUES
 UPDATE products SET gluten_free = 1 WHERE id IN (15, 16, 21, 22, 24, 25, 26, 27, 28);
 -- Piccanti: diavola vegetale, patatine alla paprika
 UPDATE products SET spicy = 1 WHERE id IN (5, 16);
+
+-- Allergeni (Reg. UE 1169/2011; essendo tutto vegano non ci sono latte, uova, pesce, crostacei, molluschi)
+UPDATE products SET allergens = 'glutine'                      WHERE id IN (1, 3, 4, 7, 8, 23);
+UPDATE products SET allergens = 'glutine,frutta_guscio'        WHERE id IN (2, 17);
+UPDATE products SET allergens = 'glutine,soia'                 WHERE id IN (5, 12);
+UPDATE products SET allergens = 'glutine,soia,frutta_guscio'   WHERE id = 6;
+UPDATE products SET allergens = 'glutine,sesamo'               WHERE id = 11;
+UPDATE products SET allergens = 'glutine,soia,sedano'          WHERE id = 13;
+UPDATE products SET allergens = 'glutine,senape,sesamo'        WHERE id = 14;
+UPDATE products SET allergens = 'sesamo'                       WHERE id = 15;
+UPDATE products SET allergens = 'solfiti'                      WHERE id IN (27, 28);
