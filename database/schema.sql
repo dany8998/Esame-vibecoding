@@ -30,6 +30,7 @@ CREATE TABLE customers (
   email          TEXT NOT NULL UNIQUE,
   password_hash  TEXT NOT NULL,
   preferred_lang  TEXT NOT NULL DEFAULT 'it' CHECK (preferred_lang IN ('it','en')),
+  privacy_accepted_at TEXT NULL,                -- quando ha accettato l'informativa privacy
   created_at     TEXT     NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -84,6 +85,7 @@ CREATE TABLE printer_configurations (
   department_id INTEGER NOT NULL UNIQUE,
   name          TEXT NOT NULL,
   ip_address    TEXT NOT NULL,
+  port          INTEGER NOT NULL DEFAULT 9100,   -- porta standard delle stampanti termiche di rete
   online        INTEGER NOT NULL DEFAULT 1,  -- se FALSE simula una stampante spenta
   FOREIGN KEY (department_id) REFERENCES departments(id)
 );
@@ -96,6 +98,7 @@ CREATE TABLE products (
   sort_order    INTEGER NOT NULL DEFAULT 0,
   gluten_free   INTEGER NOT NULL DEFAULT 0,      -- 1 = senza glutine
   spicy         INTEGER NOT NULL DEFAULT 0,      -- 1 = piccante
+  allergens     TEXT NOT NULL DEFAULT '',        -- allergeni separati da virgola, es. 'glutine,soia'
   FOREIGN KEY (department_id) REFERENCES departments(id)
 );
 
@@ -152,6 +155,17 @@ CREATE TABLE order_items (
   FOREIGN KEY (ticket_id)     REFERENCES preparation_tickets(id),
   FOREIGN KEY (product_id)    REFERENCES products(id) ON DELETE SET NULL,
   FOREIGN KEY (department_id) REFERENCES departments(id)
+);
+
+-- Storico dei cambi di stato di ogni riga (chi, quando, da quale stato a quale)
+CREATE TABLE preparation_status (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_item_id INTEGER NOT NULL,
+  from_status   TEXT NULL,                       -- NULL = riga appena creata
+  to_status     TEXT NOT NULL,
+  actor         TEXT NOT NULL,                   -- "cassa" oppure "cliente #3"
+  created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (order_item_id) REFERENCES order_items(id)
 );
 
 -- Coda di stampa: ogni comanda (o variazione) da mandare alla stampante del reparto
@@ -260,4 +274,17 @@ CREATE TABLE audit_log (
   action     TEXT  NOT NULL,             -- es. "apertura_tavolo"
   details    TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- ---------------------------------------------------------------------
+-- 8. PREFERENZE DELLE INTERFACCE (tema chiaro/scuro)
+-- Salvate separatamente per la cassa e per ogni cliente.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE interface_preferences (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  interface TEXT NOT NULL CHECK (interface IN ('cassa','cliente')),
+  user_id   INTEGER NOT NULL,                    -- id di staff_users (cassa) o di customers (cliente)
+  theme     TEXT NOT NULL DEFAULT 'chiaro' CHECK (theme IN ('chiaro','scuro')),
+  UNIQUE (interface, user_id)
 );

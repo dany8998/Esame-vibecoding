@@ -48,10 +48,21 @@ async function registra(chi, azione, dettagli, conn) {
   );
 }
 
+// Salva un cambio di stato di una riga nello storico (tabella preparation_status)
+async function registraStato(conn, rigaId, daStato, aStato, chi) {
+  await conn.query(
+    'INSERT INTO preparation_status (order_item_id, from_status, to_status, actor) VALUES (?, ?, ?, ?)',
+    [rigaId, daStato, aStato, chi]);
+}
+
+// I 14 allergeni del Regolamento UE 1169/2011 che possono esserci in una cucina vegana
+// (latte, uova, pesce, crostacei e molluschi non ci sono per definizione)
+const ALLERGENI = ['glutine', 'frutta_guscio', 'arachidi', 'soia', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini'];
+
 // Data/ora in formato italiano, es. 12/12/2026 20:31
 function dataOra(d) {
   const data = d ? new Date(d.replace(' ', 'T')) : new Date();
   return data.toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-module.exports = { ErroreApp, gestisci, inCentesimi, inEuro, generaCodiceTavolo, registra, dataOra };
+module.exports = { ErroreApp, gestisci, inCentesimi, inEuro, generaCodiceTavolo, registra, registraStato, ALLERGENI, dataOra };

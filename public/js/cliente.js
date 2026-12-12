@@ -55,6 +55,7 @@ async function avvia() {
     const dati = await api('/api/cliente/me');
     cliente = dati.cliente;
     tavolo = dati.tavolo;
+    if (dati.tema) impostaTema('linfa-tema-cliente', dati.tema); // tema salvato nel database
   } catch {
     cliente = null;
   }
@@ -112,6 +113,7 @@ document.getElementById('form-registrazione').addEventListener('submit', async (
       last_name: document.getElementById('reg-cognome').value,
       email: document.getElementById('reg-email').value,
       password: document.getElementById('reg-password').value,
+      privacy: document.getElementById('reg-privacy').checked,
       lang: lingua
     });
     mostraErrore('errore-accesso', '');
@@ -205,6 +207,9 @@ async function mostraMenu() {
           <h3 style="margin:0">${esc(p.name)}</h3>
           ${caratteristiche ? `<div>${caratteristiche}</div>` : ''}
           <div class="descrizione">${esc(p.description)}</div>
+          <div class="allergeni">${p.allergens
+            ? `⚠️ ${t('allergeni')}: ${p.allergens.split(',').map((a) => t('all_' + a)).join(', ')}`
+            : `✓ ${t('nessun_allergene')}`}</div>
           <div class="riga">
             <span class="prezzo">${euro(p.price)}</span>
             <span class="spazio"></span>
@@ -361,7 +366,9 @@ document.getElementById('lingua').addEventListener('change', (e) => {
   if (tavolo) caricaTavolo();
 });
 
-inizializzaTema('linfa-tema-cliente', document.getElementById('btn-tema'));
+inizializzaTema('linfa-tema-cliente', document.getElementById('btn-tema'), (tema) => {
+  if (cliente) api('/api/cliente/tema', 'PATCH', { tema }).catch(() => {});
+});
 traduciPagina();
 avvia();
 

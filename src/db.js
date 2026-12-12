@@ -31,14 +31,30 @@ if (!fs.existsSync(FILE_DB)) {
 const database = new DatabaseSync(FILE_DB);
 database.exec('PRAGMA foreign_keys = ON;'); // fa rispettare le FOREIGN KEY
 
+// ---------------------------------------------------------------
 // Aggiornamento automatico dei database creati con una versione precedente:
-// se mancano le colonne "senza glutine" e "piccante" le aggiungiamo.
-const colonneProdotti = database.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
-for (const colonna of ['gluten_free', 'spicy']) {
-  if (!colonneProdotti.includes(colonna)) {
-    database.exec(`ALTER TABLE products ADD COLUMN ${colonna} INTEGER NOT NULL DEFAULT 0`);
-  }
+// aggiunge le colonne e le tabelle nuove senza cancellare i dati.
+// ---------------------------------------------------------------
+function aggiungiColonna(tabella, colonna, definizione) {
+  const colonne = database.prepare(`PRAGMA table_info(${tabella})`).all().map((c) => c.name);
+  if (!colonne.includes(colonna)) database.exec(`ALTER TABLE ${tabella} ADD COLUMN ${colonna} ${definizione}`);
 }
+aggiungiColonna('products', 'gluten_free', 'INTEGER NOT NULL DEFAULT 0');
+aggiungiColonna('products', 'spicy', 'INTEGER NOT NULL DEFAULT 0');
+aggiungiColonna('products', 'allergens', "TEXT NOT NULL DEFAULT ''");
+aggiungiColonna('customers', 'privacy_accepted_at', 'TEXT NULL');
+aggiungiColonna('printer_configurations', 'port', 'INTEGER NOT NULL DEFAULT 9100');
+database.exec(`
+  CREATE TABLE IF NOT EXISTS preparation_status (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, order_item_id INTEGER NOT NULL, from_status TEXT NULL,
+    to_status TEXT NOT NULL, actor TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    FOREIGN KEY (order_item_id) REFERENCES order_items(id));
+  CREATE TABLE IF NOT EXISTS interface_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    interface TEXT NOT NULL CHECK (interface IN ('cassa','cliente')), user_id INTEGER NOT NULL,
+    theme TEXT NOT NULL DEFAULT 'chiaro' CHECK (theme IN ('chiaro','scuro')), UNIQUE (interface, user_id));
+`);
 
 // Prepara i parametri per SQLite:
 //  - true/false diventano 1/0

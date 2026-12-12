@@ -8,7 +8,7 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 - **Landing page clienti** (`http://localhost:3000/`): il cliente si registra, inquadra il QR del tavolo, sfoglia il menù in italiano o inglese, ordina e controlla il proprio ordine e il conto del tavolo.
 - **Gestionale / cassa** (`http://localhost:3000/cassa/`): il super-user apre i tavoli, segue le comande dei reparti, gestisce stampanti, menù, conto, pagamenti e documento fiscale.
 
-Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](docs/specifiche_v1.md).
+Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v2.md`](docs/specifiche_v2.md) (la prima versione è in [`docs/specifiche_v1.md`](docs/specifiche_v1.md)).
 
 ---
 
@@ -29,12 +29,13 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 ## 1. Cosa fa
 
 ### Landing page cliente
-- Registrazione obbligatoria (nome, cognome, email, password) e login.
+- Registrazione obbligatoria (nome, cognome, email, password) con **informativa privacy** essenziale da accettare, e login.
 - Lingua **italiano / inglese** e tema **chiaro / scuro**.
 - Accesso al tavolo con QR code o con il codice di 6 caratteri.
 - Menù diviso per reparto (Pizzeria, Ristorante, Bar) e carrello con note.
+- **Allergeni** indicati su ogni piatto (glutine, frutta a guscio, soia, sesamo…), tradotti in IT/EN.
 - Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
-- **Il mio ordine**: le proprie righe con lo stato (Ricevuto, In preparazione, Pronto, Consegnato). Si possono modificare o annullare solo le righe ancora "Ricevuto".
+- **I miei ordini**: le proprie righe con lo stato (Ricevuto, In preparazione, Pronto, Consegnato). Si possono modificare o annullare solo le righe ancora "Ricevuto".
 - **Conto del tavolo**: il pre-conto di tutto il tavolo, **senza i nomi degli altri clienti**.
 
 ### Gestionale / cassa
@@ -42,7 +43,8 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 - **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Ogni riga avanza di stato; quando è "In preparazione" il cliente non la può più toccare.
 - **Timer sulle comande**: ogni ticket mostra da quanti minuti aspetta e diventa **rosso dopo 15 minuti** se ci sono ancora righe non pronte.
 - **Stampanti** (simulate): coda di stampa, stato online/offline, ristampa.
-- **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, senza glutine, piccante (massimo 10 per reparto).
+- **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, allergeni, senza glutine, piccante (massimo 10 per reparto).
+- **Storico degli stati** di ogni riga (🕘): chi l'ha cambiata e quando (Ricevuto → In preparazione → …).
 - **Conto**: unico, alla romana (quote uguali, i centesimi in più vanno alle prime quote) o alla genovese (ognuno paga il suo).
 - **Pagamenti misti**: contanti, carta di debito, carta di credito, Satispay, anche più metodi sulla stessa quota. Calcolo del resto per i contanti.
 - I pagamenti elettronici valgono solo dopo l'**esito "approvato"** del terminale.
@@ -52,7 +54,7 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 
 ### Screenshot
 
-| Landing | Menù | Il mio ordine (tema scuro, inglese) |
+| Landing | Menù con allergeni | I miei ordini (tema scuro, inglese) |
 |---|---|---|
 | ![](docs/screenshot/01-landing.png) | ![](docs/screenshot/02-menu.png) | ![](docs/screenshot/03-mio-ordine-scuro-en.png) |
 
@@ -64,9 +66,9 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 |---|---|---|
 | ![](docs/screenshot/09-timer-comande.png) | ![](docs/screenshot/10-riepilogo-giornata.png) | ![](docs/screenshot/04-cassa-tavolo.png) |
 
-| Pagamento | Documento fiscale |
-|---|---|
-| ![](docs/screenshot/06-pagamento.png) | ![](docs/screenshot/07-documento-fiscale.png) |
+| Pagamento | Documento fiscale | Registrazione con privacy | Allergeni in cassa |
+|---|---|---|---|
+| ![](docs/screenshot/06-pagamento.png) | ![](docs/screenshot/07-documento-fiscale.png) | ![](docs/screenshot/13-registrazione-privacy.png) | ![](docs/screenshot/14-allergeni-cassa.png) |
 
 ---
 
@@ -95,6 +97,7 @@ esame-vibecoding/
 │   ├── schema.sql            ← crea tutte le tabelle
 │   ├── seed.sql              ← dati di esempio (10 tavoli, 3 reparti, menù)
 │   ├── init-db.js            ← ricrea il database da zero (npm run db:init)
+│   ├── backup.js             ← copia di sicurezza del database (npm run backup)
 │   └── linfa.db              ← il database SQLite (si crea da solo al primo avvio)
 ├── src/                      ← codice del server
 │   ├── db.js                 ← collegamento al database SQLite
@@ -114,7 +117,8 @@ esame-vibecoding/
 │   ├── js/                   ← comune.js, traduzioni.js, cliente.js, cassa.js
 │   └── img/logo-linfa.jpeg   ← logo
 └── docs/
-    ├── specifiche_v1.md      ← specifiche del progetto
+    ├── specifiche_v2.md      ← specifiche aggiornate (v2)
+    ├── specifiche_v1.md      ← prima versione delle specifiche
     └── screenshot/           ← immagini per questo README
 ```
 
@@ -170,7 +174,16 @@ Ci sono due clienti così puoi provare il conto alla genovese (apri il secondo i
 
 Per fermare il server premi `Ctrl + C` nel Prompt dei comandi.
 
-### 4.5 Ripartire da zero (facoltativo)
+### 4.5 Copia di sicurezza (backup)
+
+```bash
+npm run backup
+```
+Crea una copia del database nella cartella `backup/`, con data e ora nel nome (funziona anche con il sito acceso). Per ripristinarla: ferma il server, copia il file al posto di `database/linfa.db` e rinominalo `linfa.db`.
+
+> Se avevi già un database creato con una versione precedente, all'avvio il server aggiunge da solo le colonne e le tabelle nuove senza cancellare niente. Per avere anche gli allergeni dei piatti di esempio usa `npm run db:init`.
+
+### 4.6 Ripartire da zero (facoltativo)
 
 Per cancellare ordini, clienti e pagamenti di prova e tornare ai dati di esempio, ferma il server e scrivi:
 ```bash
@@ -189,7 +202,7 @@ Per fare la parte del cliente e della cassa insieme usa **due browser diversi** 
 2. **Cliente**: apri il link sotto il QR (o vai su <http://localhost:3000/> e inserisci il codice). Accedi con `cliente@linfa.it` / `cliente2026` oppure registrati.
 3. **Cliente**: aggiungi qualche prodotto di reparti diversi (una pizza, una pasta, una birra) e premi **Invia ordine**.
 4. **Cassa → Comande**: vedi un ticket per ogni reparto. Premi **🔥 Avvia** su una riga.
-5. **Cliente → Il mio ordine**: la riga avviata è bloccata 🔒, le altre si possono ancora modificare o annullare.
+5. **Cliente → I miei ordini**: la riga avviata è bloccata 🔒, le altre si possono ancora modificare o annullare.
    Se annulli una riga, il reparto riceve un foglio di **VARIAZIONE** (vedi **Cassa → Stampanti**).
 6. **Cassa → Stampanti**: i ticket risultano stampati; i file sono nella cartella `stampe/` del progetto. Prova **Simula guasto**: i nuovi ticket restano in coda finché non riaccendi la stampante.
 7. **Cassa → Tavoli → Tavolo 5**: scegli la modalità di conto e premi **Crea conto**.
@@ -223,11 +236,12 @@ Il database è il file `database/linfa.db` (SQLite). Le tabelle sono in [`databa
 
 - **Utenti**: `staff_users` (cassa), `customers` (clienti).
 - **Tavoli**: `restaurant_tables`, `table_sessions` (un tavolo dall'apertura alla chiusura, con il codice del QR), `table_members` (chi è seduto al tavolo).
-- **Menù**: `departments`, `products`, `product_translations` (testi IT/EN), `printer_configurations`.
-- **Ordini**: `orders` (un invio di un cliente), `preparation_tickets` (un ticket per reparto), `order_items` (le righe, con nome e prezzo copiati al momento dell'ordine), `print_queue`.
+- **Menù**: `departments`, `products` (con allergeni, senza glutine, piccante), `product_translations` (testi IT/EN), `printer_configurations` (IP e porta).
+- **Ordini**: `orders` (un invio di un cliente), `preparation_tickets` (un ticket per reparto), `order_items` (le righe, con nome e prezzo copiati al momento dell'ordine), `preparation_status` (storico dei cambi di stato), `print_queue`.
 - **Conto**: `table_bills`, `bill_allocations` (le quote), `payment_methods`, `payments`, `payment_allocations` (quale pagamento copre quale quota).
 - **Fiscale**: `fiscal_devices`, `fiscal_documents`.
-- **Tracciamento**: `audit_log`.
+- **Preferenze**: `interface_preferences` (tema chiaro/scuro salvato separatamente per la cassa e per ogni cliente).
+- **Tracciamento**: `audit_log`; `customers.privacy_accepted_at` registra quando il cliente ha accettato l'informativa.
 
 Tutti i calcoli dei soldi sono fatti in **centesimi interi**, per evitare errori di arrotondamento.
 
@@ -235,16 +249,40 @@ Tutti i calcoli dei soldi sono fatti in **centesimi interi**, per evitare errori
 
 ## 8. Scelte fatte e differenze dalle specifiche
 
-- **SQLite al posto di PostgreSQL** e **Node.js/Express + HTML/CSS/JS al posto di Next.js/React**: le specifiche lasciavano lo stack "da confermare". SQLite non richiede installazioni ed è adatto a un solo locale con un solo server; il codice SQL è quasi uguale a quello di MySQL.
-- La **preferenza di tema** (chiaro/scuro) è salvata nel browser (`localStorage`), separata per cassa e landing. La **lingua** del cliente è salvata anche nel database (`customers.preferred_lang`). Per questo non c'è la tabella `interface_preferences`.
-- Lo **stato di preparazione** è salvato direttamente su ogni riga (`order_items.status`) invece che in una tabella `preparation_status` separata.
+### 8.1 Cosa segue le specifiche v2
+
+- **Identità visiva (par. 4)**: palette ufficiale Verde Bosco `#244B3D`, Verde Salvia `#78916C`, Avorio `#F0E8D8` (sfondo del tema chiaro); tema scuro derivato con superfici verde notte, Salvia e Avorio. Tutti i testi rispettano il contrasto **WCAG AA** (i rapporti sono scritti in `public/css/style.css`). Titoli in serif elegante, interfaccia in sans-serif. Gli stati non dipendono mai solo dal colore: c'è sempre anche un'icona e una scritta.
+- **Landing page (par. 8.2)**: informativa privacy alla registrazione, lingua IT/EN, menù con allergeni e descrizioni, "I miei ordini" con annullo finché la riga è "Ricevuto", pre-conto senza dati degli altri clienti, tema chiaro/scuro.
+- **Cassa (par. 8.1)**: tutte le funzioni elencate, compresa la ristampa manuale e la diagnostica delle stampanti (IP e porta 9100).
+- **Modello dati (par. 9)**: ci sono tutte le tabelle indicate, comprese `preparation_status` e `interface_preferences`. Unica differenza: la tabella dei tavoli si chiama `restaurant_tables` (vedi sotto).
+- **Criteri di accettazione (par. 11)**: sono tutti verificabili con la prova guidata della sezione 5.
+
+### 8.2 Differenze rispetto al progetto reale (par. 5 e 10)
+
+Un progetto scolastico deve girare su un normale computer, quindi alcune parti sono fatte in modo più semplice o vengono simulate:
+
+| Progetto reale (specifiche v2) | In questo progetto | Perché |
+|---|---|---|
+| Database **PostgreSQL** | **SQLite** (un file, incluso in Node.js) | Non serve installare un server di database. L'SQL è quasi identico: per passare a PostgreSQL basterebbe cambiare `src/db.js` e piccole parti di `schema.sql`. |
+| **Next.js / React** | **Node.js + Express** e HTML/CSS/JavaScript | Tecnologie studiate a scuola, nessun passaggio di compilazione. |
+| Aggiornamenti in tempo reale (WebSocket) | La pagina si aggiorna da sola ogni 10-15 secondi | Più semplice e senza librerie in più. |
+| **Print Agent** con comandi **ESC/POS** a 3 stampanti termiche | Coda di stampa nel database e "stampa" su file di testo in `stampe/` | Non ci sono stampanti reali. La coda funziona allo stesso modo, comprese stampante offline, tentativi e ristampa. |
+| **Registratore telematico** reale | RT simulato con documenti "non validi ai fini fiscali" | Marca, modello e protocollo dell'RT non sono ancora definiti (par. 10, step 1). |
+| **POS** e **Satispay** | Esito "approvato/rifiutato" scelto in cassa | Corrisponde alla "conferma manuale su cassa" prevista dalle specifiche. |
+| **VLAN** con Wi-Fi clienti isolato | Non gestito dal codice | Si configura sull'access point e sul router del locale. Il codice però separa già le API: i clienti non possono usare le funzioni della cassa senza login. |
+| **UPS** e backup automatici giornalieri | `npm run backup` manuale | L'UPS è hardware. Il backup si può rendere automatico con l'*Utilità di pianificazione* di Windows che lancia `npm run backup` ogni sera. |
+| Informativa privacy validata dal consulente | Testo di esempio | Il testo definitivo va scritto con il consulente (par. 10, step 1.4). |
+
+### 8.3 Altre scelte
+
+- La tabella dei tavoli si chiama `restaurant_tables` invece di `tables`, perché `tables` è una parola riservata in diversi database.
 - Per far "sedere" il cliente il QR contiene un **codice casuale di 6 caratteri** generato a ogni apertura del tavolo.
 - Quando il conto viene creato il tavolo passa **"in pagamento"**: niente più ordini o modifiche. Se serve cambiare modalità si può **annullare il conto**, ma solo se non ci sono ancora pagamenti.
 - Un tavolo aperto senza consumazioni si può chiudere con **"Chiudi tavolo"**.
+- Il tema è salvato nel browser e, dopo il login, anche nel database: così il cliente lo ritrova su un altro dispositivo.
 - I login sono tenuti in memoria dal server: se riavvii il server bisogna rifare l'accesso.
 - SQLite gestisce una sola transazione alla volta: il server le mette in fila (vedi `src/db.js`). Per un locale con 10 tavoli è più che sufficiente.
-- La **separazione delle reti** (Wi-Fi clienti isolato), i **backup** e l'**UPS** sono aspetti di installazione nel locale e non fanno parte del codice.
-- **Logo**: nel file attuale la "I" di LINFA sembra una "H". Il file è usato così com'è; va sostituito `public/img/logo-linfa.jpeg` quando c'è la versione corretta.
+- **Logo**: le specifiche v2 descrivono una "I" con una piccola foglia, ma nel file attuale la "I" sembra una "H". Il file è usato così com'è; basta sostituire `public/img/logo-linfa.jpeg` quando c'è la versione corretta.
 
 ---
 

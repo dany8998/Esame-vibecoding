@@ -43,7 +43,8 @@ async function prova(azione) {
 // LOGIN
 // ------------------------------------------------------------
 async function avvia() {
-  const { autenticato } = await api('/api/cassa/me');
+  const { autenticato, tema } = await api('/api/cassa/me');
+  if (tema) impostaTema('linfa-tema-cassa', tema); // tema salvato nel database
   document.getElementById('sezione-login').classList.toggle('nascosto', autenticato);
   document.getElementById('sezione-app').classList.toggle('nascosto', !autenticato);
   document.getElementById('btn-esci').classList.toggle('nascosto', !autenticato);
@@ -172,7 +173,8 @@ async function disegnaDettaglioTavolo() {
           <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">${esc(r.note)}</small>` : ''}</td>
           <td>${esc(r.reparto)}</td><td>${r.quantity}</td><td>${etichettaStato(r.status)}</td>
           <td class="num">${r.status === 'annullato' ? '-' : euro(r.unit_price * r.quantity)}</td>
-          <td>${r.status === 'ricevuto' && s.status === 'aperta' ? `<button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>` : ''}</td>
+          <td><button class="piccolo secondario" data-storico="${r.id}" title="Storico degli stati">🕘</button>
+            ${r.status === 'ricevuto' && s.status === 'aperta' ? `<button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>` : ''}</td>
         </tr>`).join('')}
       </tbody><tfoot><tr><th colspan="5">Pre-conto (non fiscale)</th><th class="num">${euro(d.totale)}</th><th></th></tr></tfoot></table>`}
     </div>
@@ -195,6 +197,13 @@ async function disegnaDettaglioTavolo() {
   contenuto.querySelectorAll('[data-annulla]').forEach((b) => b.onclick = () => {
     if (confirm('Annullare la riga? Il reparto riceverà una variazione.')) prova(() => api('/api/cassa/righe/' + b.dataset.annulla, 'DELETE'));
   });
+  contenuto.querySelectorAll('[data-storico]').forEach((b) => b.onclick = () => prova(async () => {
+    const storico = await api(`/api/cassa/righe/${b.dataset.storico}/storico`);
+    apriModale(`<h2>Storico della riga</h2><table><thead><tr><th>Ora</th><th>Da</th><th>A</th><th>Chi</th></tr></thead><tbody>
+      ${storico.map((x) => `<tr><td>${esc(x.created_at.slice(11, 19))}</td><td>${x.from_status ? etichettaStato(x.from_status) : '—'}</td>
+        <td>${etichettaStato(x.to_status)}</td><td>${esc(x.actor)}</td></tr>`).join('')}
+      </tbody></table><p><button class="secondario" data-chiudi>Chiudi</button></p>`);
+  }));
   if (d.conto) collegaEventiConto(d); else collegaEventiCreaConto(d);
 }
 
@@ -409,7 +418,7 @@ async function disegnaStampanti() {
   for (const p of stampanti) {
     html += `<div class="carta">
       <h3>🖨️ ${esc(p.reparto)}</h3>
-      <div>${esc(p.name)} · <code>${esc(p.ip_address)}</code></div>
+      <div>${esc(p.name)} · <code>${esc(p.ip_address)}:${p.port}</code></div>
       <p>${p.online ? '🟢 Online' : '🔴 Offline'} · ${p.in_coda} in coda</p>
       <button class="piccolo ${p.online ? 'secondario' : ''}" data-stampante="${p.id}" data-online="${p.online ? 0 : 1}">
         ${p.online ? 'Simula guasto (offline)' : 'Riaccendi (online)'}</button>
@@ -440,14 +449,16 @@ async function disegnaStampanti() {
 // SCHEDA MENÙ: prodotti per reparto con traduzioni IT/EN
 // ------------------------------------------------------------
 async function disegnaProdotti() {
-  const { prodotti, reparti, max } = await api('/api/cassa/prodotti');
+  const { prodotti, reparti, max, allergeni } = await api('/api/cassa/prodotti');
+  const NOMI_ALLERGENI = { glutine: 'glutine', frutta_guscio: 'frutta a guscio', arachidi: 'arachidi', soia: 'soia', sedano: 'sedano', senape: 'senape', sesamo: 'sesamo', solfiti: 'solfiti', lupini: 'lupini' };
   let html = `<div class="riga"><h2 style="margin:0">Menù</h2><span class="spazio"></span><button id="btn-nuovo">+ Nuovo prodotto</button></div>
     <p class="tenue">Massimo ${max} prodotti per reparto.</p>`;
   for (const r of reparti) {
     const lista = prodotti.filter((p) => p.department_id === r.id);
     html += `<div class="carta"><h3>${esc(r.name_it)} (${lista.length}/${max})</h3>
       <table><thead><tr><th>Nome IT</th><th>Nome EN</th><th class="num">Prezzo</th><th>Disponibile</th><th></th></tr></thead><tbody>
-      ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ' <span class="caratteristica">🌾 Senza glutine</span>' : ''}${p.spicy ? ' <span class="caratteristica">🌶️ Piccante</span>' : ''}<br><small class="tenue">${esc(p.description_it)}</small></td>
+      ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ' <span class="caratteristica">🌾 Senza glutine</span>' : ''}${p.spicy ? ' <span class="caratteristica">🌶️ Piccante</span>' : ''}<br>
+        <small class="tenue">⚠️ Allergeni: ${p.allergens ? esc(p.allergens.split(',').map((a) => NOMI_ALLERGENI[a] || a).join(', ')) : 'nessuno'}</small><br><small class="tenue">${esc(p.description_it)}</small></td>
         <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 No'}</td>
         <td><button class="piccolo secondario" data-modifica="${p.id}">Modifica</button>
             <button class="piccolo pericolo" data-elimina="${p.id}">Elimina</button></td></tr>`).join('')}
@@ -456,7 +467,7 @@ async function disegnaProdotti() {
   contenuto.innerHTML = html;
 
   const apriForm = (p) => {
-    p = p || { department_id: reparti[0].id, price: '', available: true, gluten_free: false, spicy: false, name_it: '', name_en: '', description_it: '', description_en: '' };
+    p = p || { department_id: reparti[0].id, price: '', available: true, gluten_free: false, spicy: false, allergens: '', name_it: '', name_en: '', description_it: '', description_en: '' };
     apriModale(`<h2>${p.id ? 'Modifica' : 'Nuovo'} prodotto</h2>
       <form id="form-prodotto">
         <label for="f-rep">Reparto</label>
@@ -469,6 +480,9 @@ async function disegnaProdotti() {
         <label><input type="checkbox" id="f-disp" ${p.available ? 'checked' : ''}> Disponibile</label>
         <label><input type="checkbox" id="f-gf" ${p.gluten_free ? 'checked' : ''}> 🌾 Senza glutine</label>
         <label><input type="checkbox" id="f-spicy" ${p.spicy ? 'checked' : ''}> 🌶️ Piccante</label>
+        <fieldset class="allergeni-form"><legend>⚠️ Allergeni</legend>
+          ${allergeni.map((a) => `<label class="casella"><input type="checkbox" data-allergene="${a}" ${(p.allergens || '').split(',').includes(a) ? 'checked' : ''}> ${NOMI_ALLERGENI[a]}</label>`).join('')}
+        </fieldset>
         <p class="riga"><button type="submit">Salva</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
       </form>`);
     document.getElementById('form-prodotto').onsubmit = (e) => {
@@ -478,7 +492,8 @@ async function disegnaProdotti() {
         name_it: document.getElementById('f-nit').value, description_it: document.getElementById('f-dit').value,
         name_en: document.getElementById('f-nen').value, description_en: document.getElementById('f-den').value,
         price: document.getElementById('f-prezzo').value, available: document.getElementById('f-disp').checked,
-        gluten_free: document.getElementById('f-gf').checked, spicy: document.getElementById('f-spicy').checked
+        gluten_free: document.getElementById('f-gf').checked, spicy: document.getElementById('f-spicy').checked,
+        allergens: [...document.querySelectorAll('[data-allergene]:checked')].map((c) => c.dataset.allergene)
       };
       prova(async () => {
         await api('/api/cassa/prodotti' + (p.id ? '/' + p.id : ''), p.id ? 'PUT' : 'POST', dati);
@@ -585,7 +600,9 @@ async function disegnaStorico() {
 // ------------------------------------------------------------
 // AVVIO + aggiornamento automatico
 // ------------------------------------------------------------
-inizializzaTema('linfa-tema-cassa', document.getElementById('btn-tema'));
+inizializzaTema('linfa-tema-cassa', document.getElementById('btn-tema'), (tema) => {
+  api('/api/cassa/tema', 'PATCH', { tema }).catch(() => {}); // se non è loggato non salva
+});
 avvia();
 
 // Ogni 10 secondi aggiorna tavoli e comande (se non si sta scrivendo o con una finestra aperta)
