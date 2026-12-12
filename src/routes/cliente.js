@@ -85,7 +85,7 @@ router.patch('/lingua', gestisci(async (req, res) => {
 
 // Il cliente si "siede" a un tavolo inserendo il codice (o aprendo il link del QR)
 router.post('/tavolo', gestisci(async (req, res) => {
-  const codice = String(req.body.code || '').toUpperCase().trim();
+  const codice = String(req.body.code || '').replace(/[\s-]/g, '').toUpperCase();
   const [s] = await db.query(
     "SELECT id, status FROM table_sessions WHERE code = ? AND status <> 'chiusa'", [codice]);
   if (!s) throw new ErroreApp(404, 'Codice tavolo non valido o tavolo chiuso', 'CODICE_NON_VALIDO');
