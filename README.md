@@ -33,18 +33,21 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 - Lingua **italiano / inglese** e tema **chiaro / scuro**.
 - Accesso al tavolo con QR code o con il codice di 6 caratteri.
 - Menù diviso per reparto (Pizzeria, Ristorante, Bar) e carrello con note.
+- Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
 - **Il mio ordine**: le proprie righe con lo stato (Ricevuto, In preparazione, Pronto, Consegnato). Si possono modificare o annullare solo le righe ancora "Ricevuto".
 - **Conto del tavolo**: il pre-conto di tutto il tavolo, **senza i nomi degli altri clienti**.
 
 ### Gestionale / cassa
-- Dashboard dei **10 tavoli**: apertura, codice/QR, abilitazione o blocco delle ordinazioni.
+- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
 - **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Ogni riga avanza di stato; quando è "In preparazione" il cliente non la può più toccare.
+- **Timer sulle comande**: ogni ticket mostra da quanti minuti aspetta e diventa **rosso dopo 15 minuti** se ci sono ancora righe non pronte.
 - **Stampanti** (simulate): coda di stampa, stato online/offline, ristampa.
-- **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità (massimo 10 per reparto).
+- **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, senza glutine, piccante (massimo 10 per reparto).
 - **Conto**: unico, alla romana (quote uguali, i centesimi in più vanno alle prime quote) o alla genovese (ognuno paga il suo).
 - **Pagamenti misti**: contanti, carta di debito, carta di credito, Satispay, anche più metodi sulla stessa quota. Calcolo del resto per i contanti.
 - I pagamenti elettronici valgono solo dopo l'**esito "approvato"** del terminale.
 - Il conto si chiude **solo con saldo zero**; poi viene emesso il **documento commerciale** dal registratore telematico (simulato).
+- **Riepilogo della giornata** (scheda 📊 Oggi): incasso, conti chiusi, media per conto, tavoli aperti, clienti, incasso per metodo e i 5 piatti più venduti, con la scelta del giorno.
 - **Storico** delle transazioni e **registro delle operazioni** importanti (apertura tavolo, ordini, annulli, pagamenti, chiusure).
 
 ### Screenshot
@@ -53,9 +56,17 @@ Progetto scolastico. Le specifiche complete sono in [`docs/specifiche_v1.md`](do
 |---|---|---|
 | ![](docs/screenshot/01-landing.png) | ![](docs/screenshot/02-menu.png) | ![](docs/screenshot/03-mio-ordine-scuro-en.png) |
 
-| Tavolo con QR | Comande | Pagamento | Documento |
-|---|---|---|---|
-| ![](docs/screenshot/04-cassa-tavolo.png) | ![](docs/screenshot/05-comande.png) | ![](docs/screenshot/06-pagamento.png) | ![](docs/screenshot/07-documento-fiscale.png) |
+| Filtro senza glutine | Mappa dei tavoli | Mappa (tema scuro) |
+|---|---|---|
+| ![](docs/screenshot/11-filtro-senza-glutine.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
+
+| Comande con timer | Riepilogo della giornata | Tavolo con QR |
+|---|---|---|
+| ![](docs/screenshot/09-timer-comande.png) | ![](docs/screenshot/10-riepilogo-giornata.png) | ![](docs/screenshot/04-cassa-tavolo.png) |
+
+| Pagamento | Documento fiscale |
+|---|---|
+| ![](docs/screenshot/06-pagamento.png) | ![](docs/screenshot/07-documento-fiscale.png) |
 
 ---
 
@@ -155,7 +166,7 @@ Apri il browser su:
 
 Ci sono due clienti così puoi provare il conto alla genovese (apri il secondo in un altro browser). Puoi comunque registrare nuovi clienti dalla landing page.
 
-> Se avevi già avviato il progetto prima di questo aggiornamento, lancia `npm run db:init` per ricreare il database con i clienti di prova.
+> Se avevi già avviato il progetto prima di questo aggiornamento, lancia `npm run db:init` per ricreare il database con i clienti di prova e le icone senza glutine/piccante dei piatti di esempio.
 
 Per fermare il server premi `Ctrl + C` nel Prompt dei comandi.
 

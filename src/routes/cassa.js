@@ -222,7 +222,7 @@ const MAX_PRODOTTI_PER_REPARTO = 10;
 
 router.get('/prodotti', gestisci(async (req, res) => {
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order,
+    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order, p.gluten_free, p.spicy,
             it.name AS name_it, it.description AS description_it,
             en.name AS name_en, en.description AS description_en
        FROM products p
@@ -238,6 +238,8 @@ function leggiProdotto(body) {
     department_id: parseInt(body.department_id, 10),
     price: Number(body.price),
     available: body.available !== false,
+    gluten_free: !!body.gluten_free,
+    spicy: !!body.spicy,
     name_it: String(body.name_it || '').trim(),
     name_en: String(body.name_en || '').trim(),
     description_it: String(body.description_it || '').trim(),
@@ -263,8 +265,8 @@ router.post('/prodotti', gestisci(async (req, res) => {
     const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
     if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     const [ris] = await conn.query(
-      'INSERT INTO products (department_id, price, available, sort_order) VALUES (?, ?, ?, ?)',
-      [p.department_id, p.price, p.available, n + 1]);
+      'INSERT INTO products (department_id, price, available, sort_order, gluten_free, spicy) VALUES (?, ?, ?, ?, ?, ?)',
+      [p.department_id, p.price, p.available, n + 1, p.gluten_free, p.spicy]);
     await salvaTraduzioni(conn, ris.insertId, p);
   });
   res.status(201).json({ ok: true });
@@ -279,8 +281,8 @@ router.put('/prodotti/:id', gestisci(async (req, res) => {
       const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
       if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     }
-    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ? WHERE id = ?',
-      [p.department_id, p.price, p.available, vecchio.id]);
+    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ?, gluten_free = ?, spicy = ? WHERE id = ?',
+      [p.department_id, p.price, p.available, p.gluten_free, p.spicy, vecchio.id]);
     await salvaTraduzioni(conn, vecchio.id, p);
   });
   res.json({ ok: true });
@@ -395,6 +397,53 @@ router.patch('/rt', gestisci(async (req, res) => {
   await db.query('UPDATE fiscal_devices SET online = ?', [!!req.body.online]);
   await registra('cassa', 'stato_rt', req.body.online ? 'online' : 'offline');
   res.json({ ok: true });
+}));
+
+// ---------------- RIEPILOGO DELLA GIORNATA ----------------
+
+// ?data=2026-12-12 (se manca: oggi). Incasso, conti chiusi, clienti, piatti più venduti.
+router.get('/riepilogo', gestisci(async (req, res) => {
+  const oggi = new Date();
+  const predefinita = `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, '0')}-${String(oggi.getDate()).padStart(2, '0')}`;
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(req.query.data || '') ? req.query.data : predefinita;
+
+  // Pagamenti approvati del giorno, divisi per metodo
+  const perMetodo = await db.query(
+    `SELECT m.name AS metodo, COUNT(*) AS numero, SUM(p.amount) AS totale
+       FROM payments p JOIN payment_methods m ON m.code = p.method_code
+      WHERE p.status = 'approvato' AND date(p.created_at) = ?
+      GROUP BY m.name ORDER BY totale DESC`, [data]);
+  const incasso = perMetodo.reduce((t, r) => t + inCentesimi(r.totale), 0);
+
+  const [{ conti, totale_conti }] = await db.query(
+    "SELECT COUNT(*) AS conti, COALESCE(SUM(total), 0) AS totale_conti FROM table_bills WHERE status = 'chiuso' AND date(created_at) = ?", [data]);
+  const [{ clienti }] = await db.query(
+    `SELECT COUNT(DISTINCT m.customer_id) AS clienti FROM table_members m
+       JOIN table_sessions s ON s.id = m.session_id WHERE date(s.opened_at) = ?`, [data]);
+  const [{ tavoli }] = await db.query(
+    'SELECT COUNT(*) AS tavoli FROM table_sessions WHERE date(opened_at) = ?', [data]);
+
+  // I 5 prodotti più ordinati (righe non annullate)
+  const top = await db.query(
+    `SELECT oi.product_name AS nome, d.name_it AS reparto, SUM(oi.quantity) AS quantita,
+            SUM(oi.quantity * oi.unit_price) AS importo
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       JOIN departments d ON d.id = oi.department_id
+      WHERE oi.status <> 'annullato' AND date(o.created_at) = ?
+      GROUP BY oi.product_name, d.name_it
+      ORDER BY quantita DESC, importo DESC LIMIT 5`, [data]);
+
+  res.json({
+    data,
+    incasso: inEuro(incasso),
+    conti,
+    tavoli,
+    clienti,
+    scontrino_medio: conti ? inEuro(inCentesimi(totale_conti) / conti) : 0, // media dei conti chiusi
+    per_metodo: perMetodo,
+    top
+  });
 }));
 
 // ---------------- STORICO E REGISTRO ----------------

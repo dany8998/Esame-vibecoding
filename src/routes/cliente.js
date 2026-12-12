@@ -101,7 +101,7 @@ router.get('/menu', gestisci(async (req, res) => {
   const lang = req.query.lang === 'en' ? 'en' : 'it';
   const reparti = await db.query('SELECT id, code, name_it, name_en FROM departments ORDER BY id');
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, t.name, t.description
+    `SELECT p.id, p.department_id, p.price, p.gluten_free, p.spicy, t.name, t.description
        FROM products p
        JOIN product_translations t ON t.product_id = p.id AND t.lang = ?
       WHERE p.available = TRUE

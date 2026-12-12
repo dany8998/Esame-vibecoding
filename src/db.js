@@ -31,6 +31,15 @@ if (!fs.existsSync(FILE_DB)) {
 const database = new DatabaseSync(FILE_DB);
 database.exec('PRAGMA foreign_keys = ON;'); // fa rispettare le FOREIGN KEY
 
+// Aggiornamento automatico dei database creati con una versione precedente:
+// se mancano le colonne "senza glutine" e "piccante" le aggiungiamo.
+const colonneProdotti = database.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+for (const colonna of ['gluten_free', 'spicy']) {
+  if (!colonneProdotti.includes(colonna)) {
+    database.exec(`ALTER TABLE products ADD COLUMN ${colonna} INTEGER NOT NULL DEFAULT 0`);
+  }
+}
+
 // Prepara i parametri per SQLite:
 //  - true/false diventano 1/0
 //  - un array dentro "IN (?)" diventa "IN (?, ?, ?)"

@@ -10,6 +10,7 @@ let tavolo = null;     // tavolo a cui è seduto
 let menu = [];         // reparti con prodotti
 let carrello = [];     // [{ product_id, name, price, quantity, note }]
 let schedaAttiva = 'menu';
+let filtroMenu = 'tutti'; // tutti | senza_glutine | piccante
 
 // Codice del tavolo arrivato dal QR code (es. http://.../?t=ABC123)
 const codiceDaQR = new URLSearchParams(location.search).get('t');
@@ -186,13 +187,23 @@ document.querySelectorAll('[data-scheda]').forEach((btn) => {
 async function mostraMenu() {
   menu = await api('/api/cliente/menu?lang=' + lingua);
   const icone = { pizzeria: '🍕', ristorante: '🍝', bar: '🍹' };
-  let html = '';
+  // Pulsanti filtro: tutti / senza glutine / piccanti
+  const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', '🌾 ' + t('senza_glutine')], ['piccante', '🌶️ ' + t('piccante')]];
+  let html = `<div class="schede" aria-label="${t('filtra')}">
+    ${filtri.map(([v, n]) => `<button class="piccolo ${filtroMenu === v ? 'attiva' : ''}" data-filtro="${v}" aria-pressed="${filtroMenu === v}">${n}</button>`).join('')}</div>`;
   for (const reparto of menu) {
+    const prodotti = reparto.prodotti.filter((p) =>
+      filtroMenu === 'tutti' || (filtroMenu === 'senza_glutine' && p.gluten_free) || (filtroMenu === 'piccante' && p.spicy));
+    if (!prodotti.length) continue;
     html += `<h2>${icone[reparto.code] || ''} ${esc(reparto.name)}</h2><div class="griglia">`;
-    for (const p of reparto.prodotti) {
+    for (const p of prodotti) {
+      const caratteristiche =
+        (p.gluten_free ? `<span class="caratteristica">🌾 ${t('senza_glutine')}</span> ` : '') +
+        (p.spicy ? `<span class="caratteristica">🌶️ ${t('piccante')}</span>` : '');
       html += `
         <article class="carta prodotto">
           <h3 style="margin:0">${esc(p.name)}</h3>
+          ${caratteristiche ? `<div>${caratteristiche}</div>` : ''}
           <div class="descrizione">${esc(p.description)}</div>
           <div class="riga">
             <span class="prezzo">${euro(p.price)}</span>
@@ -205,6 +216,9 @@ async function mostraMenu() {
   }
   const contenitore = document.getElementById('scheda-menu');
   contenitore.innerHTML = html;
+  contenitore.querySelectorAll('[data-filtro]').forEach((btn) => {
+    btn.addEventListener('click', () => { filtroMenu = btn.dataset.filtro; mostraMenu(); });
+  });
   contenitore.querySelectorAll('[data-aggiungi]').forEach((btn) => {
     btn.addEventListener('click', () => aggiungiAlCarrello(Number(btn.dataset.aggiungi)));
   });

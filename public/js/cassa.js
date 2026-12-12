@@ -84,7 +84,7 @@ document.querySelectorAll('[data-scheda]').forEach((btn) => {
 });
 
 function disegna() {
-  const funzioni = { tavoli: sessioneAperta ? disegnaDettaglioTavolo : disegnaTavoli, comande: disegnaComande, stampanti: disegnaStampanti, prodotti: disegnaProdotti, fiscale: disegnaFiscale, storico: disegnaStorico };
+  const funzioni = { riepilogo: disegnaRiepilogo, tavoli: sessioneAperta ? disegnaDettaglioTavolo : disegnaTavoli, comande: disegnaComande, stampanti: disegnaStampanti, prodotti: disegnaProdotti, fiscale: disegnaFiscale, storico: disegnaStorico };
   funzioni[schedaAttiva]().catch((err) => {
     if (err.status === 401) return avvia();
     contenuto.innerHTML = `<div class="avviso errore">${esc(err.message)}</div>`;
@@ -96,15 +96,23 @@ function disegna() {
 // ------------------------------------------------------------
 async function disegnaTavoli() {
   const tavoli = await api('/api/cassa/tavoli');
-  let html = '<h2>Tavoli</h2><div class="griglia">';
+  const conta = { libero: 0, aperta: 0, in_pagamento: 0 };
+  tavoli.forEach((t) => conta[t.status || 'libero']++);
+  // Legenda: colore + icona + testo (lo stato non si capisce solo dal colore)
+  let html = `<div class="riga"><h2 style="margin:0">Mappa dei tavoli</h2><span class="spazio"></span>
+    <span class="legenda libero">⚪ Libero (${conta.libero})</span>
+    <span class="legenda aperta">🟢 Occupato (${conta.aperta})</span>
+    <span class="legenda in_pagamento">💳 In pagamento (${conta.in_pagamento})</span></div>
+    <div class="griglia mappa-tavoli" style="margin-top:1rem">`;
   for (const t of tavoli) {
     const stato = t.status || 'libero';
-    let info = '<span class="tenue">⚪ Libero · clicca per aprire</span>';
+    let info = '<div class="etichetta-tavolo">⚪ Libero</div><span class="tenue piccolo">Clicca per aprire</span>';
     if (t.status) {
       info = `
-        <div>${t.status === 'aperta' ? '🟢 Aperto' : '💳 In pagamento'} · codice <strong>${t.code}</strong></div>
+        <div class="etichetta-tavolo">${t.status === 'aperta' ? '🟢 Occupato' : '💳 In pagamento'}</div>
+        <div>Codice <strong>${t.code}</strong></div>
         <div>${t.orders_enabled ? '📲 Ordini abilitati' : '⛔ Ordini bloccati'}</div>
-        <div>👥 ${t.clienti} clienti · 🧾 ${t.righe_aperte} righe in corso</div>
+        <div>👥 ${t.clienti} ${t.clienti === 1 ? "cliente" : "clienti"} · 🧾 ${t.righe_aperte} righe in corso</div>
         <div><strong>${euro(t.totale)}</strong></div>`;
     }
     html += `<button class="tavolo ${stato}" data-tavolo="${t.id}" data-sessione="${t.session_id || ''}">
@@ -340,6 +348,13 @@ function collegaEventiConto(d) {
 
 // ------------------------------------------------------------
 // SCHEDA COMANDE: monitor dei reparti
+const MINUTI_RITARDO = 15;
+
+// Minuti passati da una data "AAAA-MM-GG hh:mm:ss" (ora locale del server)
+function minutiDa(testoData) {
+  const inizio = new Date(testoData.replace(' ', 'T'));
+  return Math.max(0, Math.floor((Date.now() - inizio.getTime()) / 60000));
+}
 // ------------------------------------------------------------
 async function disegnaComande() {
   const righe = await api('/api/cassa/comande' + (repartoComande ? '?reparto=' + repartoComande : ''));
@@ -357,8 +372,15 @@ async function disegnaComande() {
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
     const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
-    html += `<div class="ticket">
-      <div><strong>Tavolo ${t.tavolo}</strong> <span class="tenue">· ${esc(t.reparto)} · #${t.id} · ${esc(t.ora.slice(11, 16))}</span></div>
+    // Timer: minuti passati dall'arrivo della comanda. Dopo 15 minuti diventa rosso
+    // (finché ci sono righe non ancora pronte).
+    const minuti = minutiDa(t.ora);
+    const inAttesa = t.righe.some((r) => r.status === 'ricevuto' || r.status === 'in_preparazione');
+    const ritardo = inAttesa && minuti >= MINUTI_RITARDO;
+    html += `<div class="ticket ${ritardo ? 'in-ritardo' : ''}">
+      <div class="riga"><strong>Tavolo ${t.tavolo}</strong> <span class="tenue">· ${esc(t.reparto)} · #${t.id}</span>
+        <span class="spazio"></span>
+        <span class="timer" title="Arrivata alle ${esc(t.ora.slice(11, 16))}">${ritardo ? '⚠️' : '⏱️'} ${minuti} min${ritardo ? ' · IN RITARDO' : ''}</span></div>
       ${t.righe.map((r) => `<div class="voce">
           <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}</div>
           <div class="riga">${etichettaStato(r.status)}
@@ -367,7 +389,8 @@ async function disegnaComande() {
       ${daAvviare ? `<button class="piccolo" data-avvia-ticket="${t.id}">🔥 Avvia tutto il ticket</button>` : ''}
     </div>`;
   }
-  html += '</div><p class="tenue piccolo">Quando una riga passa "In preparazione" il cliente non può più modificarla o annullarla.</p>';
+  html += `</div><p class="tenue piccolo">Quando una riga passa "In preparazione" il cliente non può più modificarla o annullarla.
+    Il timer diventa rosso se una comanda aspetta da più di ${MINUTI_RITARDO} minuti.</p>`;
   contenuto.innerHTML = html;
 
   contenuto.querySelectorAll('[data-reparto]').forEach((b) => b.onclick = () => { repartoComande = b.dataset.reparto; disegna(); });
@@ -424,7 +447,7 @@ async function disegnaProdotti() {
     const lista = prodotti.filter((p) => p.department_id === r.id);
     html += `<div class="carta"><h3>${esc(r.name_it)} (${lista.length}/${max})</h3>
       <table><thead><tr><th>Nome IT</th><th>Nome EN</th><th class="num">Prezzo</th><th>Disponibile</th><th></th></tr></thead><tbody>
-      ${lista.map((p) => `<tr><td>${esc(p.name_it)}<br><small class="tenue">${esc(p.description_it)}</small></td>
+      ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ' <span class="caratteristica">🌾 Senza glutine</span>' : ''}${p.spicy ? ' <span class="caratteristica">🌶️ Piccante</span>' : ''}<br><small class="tenue">${esc(p.description_it)}</small></td>
         <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 No'}</td>
         <td><button class="piccolo secondario" data-modifica="${p.id}">Modifica</button>
             <button class="piccolo pericolo" data-elimina="${p.id}">Elimina</button></td></tr>`).join('')}
@@ -433,7 +456,7 @@ async function disegnaProdotti() {
   contenuto.innerHTML = html;
 
   const apriForm = (p) => {
-    p = p || { department_id: reparti[0].id, price: '', available: true, name_it: '', name_en: '', description_it: '', description_en: '' };
+    p = p || { department_id: reparti[0].id, price: '', available: true, gluten_free: false, spicy: false, name_it: '', name_en: '', description_it: '', description_en: '' };
     apriModale(`<h2>${p.id ? 'Modifica' : 'Nuovo'} prodotto</h2>
       <form id="form-prodotto">
         <label for="f-rep">Reparto</label>
@@ -444,6 +467,8 @@ async function disegnaProdotti() {
         <label for="f-den">Descrizione (inglese)</label><input id="f-den" value="${esc(p.description_en)}">
         <label for="f-prezzo">Prezzo €</label><input id="f-prezzo" type="number" step="0.01" min="0.01" required value="${p.price}">
         <label><input type="checkbox" id="f-disp" ${p.available ? 'checked' : ''}> Disponibile</label>
+        <label><input type="checkbox" id="f-gf" ${p.gluten_free ? 'checked' : ''}> 🌾 Senza glutine</label>
+        <label><input type="checkbox" id="f-spicy" ${p.spicy ? 'checked' : ''}> 🌶️ Piccante</label>
         <p class="riga"><button type="submit">Salva</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
       </form>`);
     document.getElementById('form-prodotto').onsubmit = (e) => {
@@ -452,7 +477,8 @@ async function disegnaProdotti() {
         department_id: document.getElementById('f-rep').value,
         name_it: document.getElementById('f-nit').value, description_it: document.getElementById('f-dit').value,
         name_en: document.getElementById('f-nen').value, description_en: document.getElementById('f-den').value,
-        price: document.getElementById('f-prezzo').value, available: document.getElementById('f-disp').checked
+        price: document.getElementById('f-prezzo').value, available: document.getElementById('f-disp').checked,
+        gluten_free: document.getElementById('f-gf').checked, spicy: document.getElementById('f-spicy').checked
       };
       prova(async () => {
         await api('/api/cassa/prodotti' + (p.id ? '/' + p.id : ''), p.id ? 'PUT' : 'POST', dati);
@@ -492,6 +518,50 @@ async function disegnaFiscale() {
     const f = documenti.find((x) => x.id === Number(b.dataset.doc));
     apriModale(`<pre class="scontrino">${esc(f.content)}</pre><p class="riga"><button onclick="window.print()">Stampa</button><button class="secondario" data-chiudi>Chiudi</button></p>`);
   });
+}
+
+// ------------------------------------------------------------
+// SCHEDA OGGI: riepilogo della giornata
+// ------------------------------------------------------------
+let dataRiepilogo = '';
+
+async function disegnaRiepilogo() {
+  const r = await api('/api/cassa/riepilogo' + (dataRiepilogo ? '?data=' + dataRiepilogo : ''));
+  dataRiepilogo = r.data;
+  const massimo = Math.max(1, ...r.top.map((p) => p.quantita));
+  const dataLeggibile = new Date(r.data + 'T12:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  contenuto.innerHTML = `
+    <div class="riga"><h2 style="margin:0">Riepilogo della giornata</h2><span class="spazio"></span>
+      <label for="data-riepilogo" style="margin:0">Giorno</label>
+      <input type="date" id="data-riepilogo" value="${r.data}" style="width:auto"></div>
+    <p class="tenue">${esc(dataLeggibile)}</p>
+
+    <div class="griglia" style="grid-template-columns: repeat(auto-fill, minmax(180px, 1fr))">
+      <div class="carta numero-grande"><div class="tenue">💶 Incasso</div><strong>${euro(r.incasso)}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">🧾 Conti chiusi</div><strong>${r.conti}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">📈 Media per conto</div><strong>${euro(r.scontrino_medio)}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">🪑 Tavoli aperti</div><strong>${r.tavoli}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">👥 Clienti</div><strong>${r.clienti}</strong></div>
+    </div>
+
+    <div class="griglia" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr))">
+      <div class="carta"><h3>🏆 I 5 piatti più venduti</h3>
+        ${r.top.length ? r.top.map((p, i) => `
+          <div class="barra-top">
+            <div class="riga"><strong>${i + 1}. ${esc(p.nome)}</strong><span class="tenue piccolo">${esc(p.reparto)}</span>
+              <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
+            <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
+          </div>`).join('') : '<p class="tenue">Nessun ordine in questo giorno.</p>'}
+      </div>
+      <div class="carta"><h3>💳 Incasso per metodo</h3>
+        ${r.per_metodo.length ? `<table><thead><tr><th>Metodo</th><th class="num">Pagamenti</th><th class="num">Totale</th></tr></thead><tbody>
+          ${r.per_metodo.map((m) => `<tr><td>${esc(m.metodo)}</td><td class="num">${m.numero}</td><td class="num">${euro(m.totale)}</td></tr>`).join('')}
+          </tbody><tfoot><tr><th>Totale</th><th></th><th class="num">${euro(r.incasso)}</th></tr></tfoot></table>`
+          : '<p class="tenue">Nessun pagamento in questo giorno.</p>'}
+      </div>
+    </div>`;
+  document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
 }
 
 // ------------------------------------------------------------
