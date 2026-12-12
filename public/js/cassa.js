@@ -139,7 +139,7 @@ async function disegnaDettaglioTavolo() {
     <div class="griglia" style="grid-template-columns: 1fr 2fr">
       <div class="carta" style="text-align:center">
         <img src="${d.qr}" alt="QR code del tavolo" style="max-width:100%">
-        <div>Codice: <strong style="font-size:1.4rem; letter-spacing:0.2em">${s.code}</strong></div>
+        <div>Codice: <strong style="font-size:1.4rem; font-family: monospace">${s.code}</strong></div>
         <div class="piccolo"><a href="${esc(d.link)}" target="_blank">${esc(d.link)}</a></div>
         <p><button class="piccolo secondario" id="btn-copia-link">📋 Copia link per il cliente</button></p>
         <p class="tenue piccolo">Per provare dal computer: incolla il link in una finestra in incognito.</p>
