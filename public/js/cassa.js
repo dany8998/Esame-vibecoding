@@ -1,0 +1,521 @@
+// =============================================================
+// GESTIONALE / CASSA (super-user)
+// Ogni "scheda" ha una funzione che disegna il suo contenuto.
+// =============================================================
+
+const contenuto = document.getElementById('contenuto');
+let schedaAttiva = 'tavoli';
+let sessioneAperta = null;  // id della sessione mostrata nel dettaglio tavolo
+let repartoComande = '';    // filtro reparto nella scheda comande
+
+const NOMI_STATO = { ricevuto: 'Ricevuto', in_preparazione: 'In preparazione', pronto: 'Pronto', consegnato: 'Consegnato', annullato: 'Annullato' };
+const PROSSIMO = { ricevuto: 'in_preparazione', in_preparazione: 'pronto', pronto: 'consegnato' };
+const AZIONE = { ricevuto: '🔥 Avvia', in_preparazione: '✅ Pronto', pronto: '🍽️ Consegnato' };
+
+function etichettaStato(stato) {
+  return `<span class="stato stato-${stato}">${ICONE_STATO[stato]} ${NOMI_STATO[stato]}</span>`;
+}
+
+// ---- Finestra modale ----
+function apriModale(html) {
+  document.getElementById('modale-contenuto').innerHTML = html;
+  document.getElementById('modale').classList.remove('nascosto');
+}
+function chiudiModale() {
+  document.getElementById('modale').classList.add('nascosto');
+}
+document.getElementById('modale').addEventListener('click', (e) => {
+  if (e.target.id === 'modale' || e.target.dataset.chiudi !== undefined) chiudiModale();
+});
+
+// Esegue un'azione e mostra l'errore se qualcosa va storto, poi ridisegna
+async function prova(azione) {
+  try {
+    await azione();
+  } catch (err) {
+    toast('⚠️ ' + err.message);
+    if (err.status === 401) return avvia();
+  }
+  disegna();
+}
+
+// ------------------------------------------------------------
+// LOGIN
+// ------------------------------------------------------------
+async function avvia() {
+  const { autenticato } = await api('/api/cassa/me');
+  document.getElementById('sezione-login').classList.toggle('nascosto', autenticato);
+  document.getElementById('sezione-app').classList.toggle('nascosto', !autenticato);
+  document.getElementById('btn-esci').classList.toggle('nascosto', !autenticato);
+  if (autenticato) disegna();
+}
+
+document.getElementById('form-login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const box = document.getElementById('errore-login');
+  try {
+    await api('/api/cassa/login', 'POST', {
+      username: document.getElementById('utente').value,
+      password: document.getElementById('password').value
+    });
+    box.classList.add('nascosto');
+    avvia();
+  } catch (err) {
+    box.textContent = err.message;
+    box.classList.remove('nascosto');
+  }
+});
+
+document.getElementById('btn-esci').addEventListener('click', async () => {
+  await api('/api/cassa/logout', 'POST');
+  avvia();
+});
+
+// ------------------------------------------------------------
+// NAVIGAZIONE TRA LE SCHEDE
+// ------------------------------------------------------------
+document.querySelectorAll('[data-scheda]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    schedaAttiva = btn.dataset.scheda;
+    sessioneAperta = null;
+    document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b === btn));
+    disegna();
+  });
+});
+
+function disegna() {
+  const funzioni = { tavoli: sessioneAperta ? disegnaDettaglioTavolo : disegnaTavoli, comande: disegnaComande, stampanti: disegnaStampanti, prodotti: disegnaProdotti, fiscale: disegnaFiscale, storico: disegnaStorico };
+  funzioni[schedaAttiva]().catch((err) => {
+    if (err.status === 401) return avvia();
+    contenuto.innerHTML = `<div class="avviso errore">${esc(err.message)}</div>`;
+  });
+}
+
+// ------------------------------------------------------------
+// SCHEDA TAVOLI (dashboard)
+// ------------------------------------------------------------
+async function disegnaTavoli() {
+  const tavoli = await api('/api/cassa/tavoli');
+  let html = '<h2>Tavoli</h2><div class="griglia">';
+  for (const t of tavoli) {
+    const stato = t.status || 'libero';
+    let info = '<span class="tenue">⚪ Libero · clicca per aprire</span>';
+    if (t.status) {
+      info = `
+        <div>${t.status === 'aperta' ? '🟢 Aperto' : '💳 In pagamento'} · codice <strong>${t.code}</strong></div>
+        <div>${t.orders_enabled ? '📲 Ordini abilitati' : '⛔ Ordini bloccati'}</div>
+        <div>👥 ${t.clienti} clienti · 🧾 ${t.righe_aperte} righe in corso</div>
+        <div><strong>${euro(t.totale)}</strong></div>`;
+    }
+    html += `<button class="tavolo ${stato}" data-tavolo="${t.id}" data-sessione="${t.session_id || ''}">
+        <h3>Tavolo ${t.number}</h3><div class="tenue piccolo">${t.seats} posti</div>${info}</button>`;
+  }
+  html += '</div>';
+  contenuto.innerHTML = html;
+
+  contenuto.querySelectorAll('[data-tavolo]').forEach((btn) => btn.addEventListener('click', () => prova(async () => {
+    if (btn.dataset.sessione) {
+      sessioneAperta = Number(btn.dataset.sessione);
+    } else {
+      if (!confirm('Aprire questo tavolo e abilitare le ordinazioni?')) return;
+      const r = await api(`/api/cassa/tavoli/${btn.dataset.tavolo}/apri`, 'POST');
+      sessioneAperta = r.session_id;
+    }
+  })));
+}
+
+// ------------------------------------------------------------
+// DETTAGLIO DI UN TAVOLO: clienti, righe, conto e pagamenti
+// ------------------------------------------------------------
+async function disegnaDettaglioTavolo() {
+  const d = await api('/api/cassa/sessioni/' + sessioneAperta);
+  const s = d.sessione;
+  if (s.status === 'chiusa') { sessioneAperta = null; return disegnaTavoli(); }
+  const nomi = new Map(d.clienti.map((c) => [c.id, `${c.first_name} ${c.last_name}`]));
+
+  let html = `
+    <div class="riga"><button class="secondario" id="btn-indietro">← Tutti i tavoli</button></div>
+    <h2 style="margin-top:1rem">Tavolo ${s.table_number}</h2>
+    <div class="griglia" style="grid-template-columns: 1fr 2fr">
+      <div class="carta" style="text-align:center">
+        <img src="${d.qr}" alt="QR code del tavolo" style="max-width:100%">
+        <div>Codice: <strong style="font-size:1.4rem; letter-spacing:0.2em">${s.code}</strong></div>
+        <div class="piccolo"><a href="${esc(d.link)}" target="_blank">${esc(d.link)}</a></div>
+      </div>
+      <div class="carta">
+        <h3>Stato</h3>
+        <p>${s.status === 'aperta' ? '🟢 Aperto' : '💳 In pagamento'} dalle ${esc(s.opened_at.slice(11, 16))}</p>
+        ${s.status === 'aperta' ? `
+          <p>${s.orders_enabled ? '📲 Ordinazioni <strong>abilitate</strong>' : '⛔ Ordinazioni <strong>bloccate</strong>'}
+          <button class="piccolo secondario" id="btn-ordini">${s.orders_enabled ? 'Blocca ordini' : 'Abilita ordini'}</button></p>` : ''}
+        <h3>Clienti al tavolo (${d.clienti.length})</h3>
+        <p>${d.clienti.map((c) => esc(`${c.first_name} ${c.last_name}`)).join(', ') || '<span class="tenue">Nessuno ancora</span>'}</p>
+      </div>
+    </div>
+
+    <div class="carta">
+      <h3>Righe ordinate</h3>
+      ${d.righe.length === 0 ? '<p class="tenue">Nessun ordine.</p>' : `
+      <table><thead><tr><th>Cliente</th><th>Prodotto</th><th>Reparto</th><th>Q.tà</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>
+      ${d.righe.map((r) => `<tr>
+          <td>${esc(nomi.get(r.customer_id) || '#' + r.customer_id)}</td>
+          <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">${esc(r.note)}</small>` : ''}</td>
+          <td>${esc(r.reparto)}</td><td>${r.quantity}</td><td>${etichettaStato(r.status)}</td>
+          <td class="num">${r.status === 'annullato' ? '-' : euro(r.unit_price * r.quantity)}</td>
+          <td>${r.status === 'ricevuto' && s.status === 'aperta' ? `<button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>` : ''}</td>
+        </tr>`).join('')}
+      </tbody><tfoot><tr><th colspan="5">Pre-conto (non fiscale)</th><th class="num">${euro(d.totale)}</th><th></th></tr></tfoot></table>`}
+    </div>
+
+    <div class="carta" id="area-conto">${d.conto ? htmlConto(d.conto) : htmlCreaConto(d)}</div>`;
+  contenuto.innerHTML = html;
+
+  // --- eventi ---
+  document.getElementById('btn-indietro').onclick = () => { sessioneAperta = null; disegna(); };
+  const btnOrdini = document.getElementById('btn-ordini');
+  if (btnOrdini) btnOrdini.onclick = () => prova(() => api(`/api/cassa/sessioni/${s.id}/ordini`, 'PATCH', { enabled: !s.orders_enabled }));
+  contenuto.querySelectorAll('[data-annulla]').forEach((b) => b.onclick = () => {
+    if (confirm('Annullare la riga? Il reparto riceverà una variazione.')) prova(() => api('/api/cassa/righe/' + b.dataset.annulla, 'DELETE'));
+  });
+  if (d.conto) collegaEventiConto(d); else collegaEventiCreaConto(d);
+}
+
+// ---- Scelta della modalità di conto ----
+function htmlCreaConto(d) {
+  const inCorso = d.righe.filter((r) => ['ricevuto', 'in_preparazione', 'pronto'].includes(r.status)).length;
+  return `
+    <h3>Conto</h3>
+    ${inCorso ? `<div class="avviso info">ℹ️ Ci sono ancora ${inCorso} righe non consegnate.</div>` : ''}
+    <p class="tenue">Creando il conto il tavolo passa "in pagamento": i clienti non potranno più ordinare né modificare.</p>
+    <div class="riga">
+      <label style="margin:0"><input type="radio" name="modo" value="unico" checked> Unico</label>
+      <label style="margin:0"><input type="radio" name="modo" value="romana"> Alla romana</label>
+      <label style="margin:0"><input type="radio" name="modo" value="genovese"> Alla genovese</label>
+    </div>
+    <div id="box-persone" class="nascosto" style="max-width:220px">
+      <label for="persone">Numero di persone</label>
+      <input id="persone" type="number" min="1" max="30" value="${Math.max(d.clienti.length, 2)}">
+    </div>
+    <p class="riga"><button id="btn-crea-conto" ${d.totale > 0 ? '' : 'disabled'}>Crea conto (${euro(d.totale)})</button>
+      ${d.totale > 0 ? '' : '<button class="secondario" id="btn-chiudi-vuoto">Chiudi tavolo (nessuna consumazione)</button>'}</p>`;
+}
+
+function collegaEventiCreaConto(d) {
+  const vuoto = document.getElementById('btn-chiudi-vuoto');
+  if (vuoto) vuoto.onclick = () => prova(async () => {
+    await api(`/api/cassa/sessioni/${d.sessione.id}/chiudi-vuoto`, 'POST');
+    sessioneAperta = null;
+  });
+  const radio = contenuto.querySelectorAll('[name="modo"]');
+  radio.forEach((r) => r.onchange = () => {
+    document.getElementById('box-persone').classList.toggle('nascosto', r.value !== 'romana' || !r.checked);
+  });
+  document.getElementById('btn-crea-conto').onclick = () => prova(() => api(`/api/cassa/sessioni/${d.sessione.id}/conto`, 'POST', {
+    mode: contenuto.querySelector('[name="modo"]:checked').value,
+    people: document.getElementById('persone').value
+  }));
+}
+
+// ---- Conto creato: quote e pagamenti ----
+const NOMI_MODO = { unico: 'Unico', romana: 'Alla romana', genovese: 'Alla genovese' };
+
+function htmlConto(c) {
+  const inAttesa = c.pagamenti.filter((p) => p.status === 'in_attesa');
+  const chiudibile = c.residuo === 0 && inAttesa.length === 0;
+  return `
+    <div class="riga"><h3 style="margin:0">Conto · ${NOMI_MODO[c.mode]} · Totale ${euro(c.total)}</h3><span class="spazio"></span>
+      <button class="piccolo secondario" id="btn-annulla-conto">Annulla conto</button></div>
+
+    <table style="margin-top:0.8rem"><thead><tr><th></th><th>Quota</th><th class="num">Importo</th><th class="num">Pagato</th><th class="num">In attesa</th><th class="num">Residuo</th></tr></thead><tbody>
+    ${c.quote.map((q) => `<tr>
+        <td><input type="checkbox" data-quota="${q.id}" data-residuo="${q.residuo - q.in_attesa}" ${q.residuo - q.in_attesa > 0 ? '' : 'disabled'} aria-label="Seleziona ${esc(q.label)}"></td>
+        <td>${esc(q.label)}</td><td class="num">${euro(q.amount)}</td><td class="num">${euro(q.pagato)}</td>
+        <td class="num">${q.in_attesa ? euro(q.in_attesa) : '-'}</td>
+        <td class="num"><strong>${q.residuo === 0 ? '✅ 0,00' : euro(q.residuo)}</strong></td></tr>`).join('')}
+    </tbody><tfoot><tr><th></th><th colspan="4">Residuo totale</th><th class="num">${euro(c.residuo)}</th></tr></tfoot></table>
+
+    <h3 style="margin-top:1rem">Nuovo pagamento</h3>
+    <div class="riga">
+      <div><label for="metodo">Metodo</label>
+        <select id="metodo"><option value="contanti">💶 Contanti</option><option value="debito">💳 Carta di debito</option>
+        <option value="credito">💳 Carta di credito</option><option value="satispay">📱 Satispay</option></select></div>
+      <div><label for="importo">Importo €</label><input id="importo" type="number" step="0.01" min="0.01" style="width:9rem"></div>
+      <div id="box-contanti"><label for="ricevuti">Contanti ricevuti €</label><input id="ricevuti" type="number" step="0.01" min="0" style="width:9rem"></div>
+      <div><label>&nbsp;</label><button id="btn-paga">Registra pagamento</button></div>
+    </div>
+    <p id="resto" class="tenue"></p>
+    <p class="tenue piccolo">Seleziona una o più quote: l'importo viene proposto in automatico. Puoi pagare una quota con più metodi (es. parte in contanti e parte con carta).</p>
+
+    ${inAttesa.map((p) => `
+      <div class="avviso info">
+        <strong>📟 Terminale simulato</strong> · ${esc(p.metodo)} ${euro(p.amount)} in attesa di esito…
+        <div class="riga" style="margin-top:0.4rem">
+          <button class="piccolo" data-esito="approvato" data-pagamento="${p.id}">✅ Simula esito: approvato</button>
+          <button class="piccolo pericolo" data-esito="rifiutato" data-pagamento="${p.id}">❌ Simula esito: rifiutato</button>
+        </div>
+      </div>`).join('')}
+
+    ${c.pagamenti.length ? `
+      <h3>Transazioni</h3>
+      <table><thead><tr><th>#</th><th>Ora</th><th>Metodo</th><th>Quote</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
+      ${c.pagamenti.map((p) => `<tr><td>${p.id}</td><td>${esc(p.created_at.slice(11, 16))}</td><td>${esc(p.metodo)}</td>
+        <td class="piccolo">${esc(p.quote || '')}</td>
+        <td>${{ approvato: '✅ Approvato', rifiutato: '❌ Rifiutato', in_attesa: '⏳ In attesa' }[p.status]}</td>
+        <td class="num">${euro(p.amount)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+
+    <p style="margin-top:1rem">
+      <button id="btn-chiudi" ${chiudibile ? '' : 'disabled'}>🧾 Chiudi conto e invia al registratore telematico</button>
+      ${chiudibile ? '' : '<span class="tenue piccolo">Si può chiudere solo con residuo € 0,00 e nessun pagamento in attesa.</span>'}
+    </p>`;
+}
+
+function collegaEventiConto(d) {
+  const c = d.conto;
+  const importo = document.getElementById('importo');
+  const metodo = document.getElementById('metodo');
+  const ricevuti = document.getElementById('ricevuti');
+
+  // Somma dei residui delle quote selezionate -> importo proposto
+  function quoteSelezionate() {
+    return [...contenuto.querySelectorAll('[data-quota]:checked')];
+  }
+  function aggiornaImporto() {
+    const somma = quoteSelezionate().reduce((t, q) => t + Math.round(Number(q.dataset.residuo) * 100), 0);
+    importo.value = somma ? (somma / 100).toFixed(2) : '';
+    aggiornaResto();
+  }
+  function aggiornaResto() {
+    const resto = Number(ricevuti.value) - Number(importo.value);
+    document.getElementById('resto').textContent =
+      metodo.value === 'contanti' && ricevuti.value && resto >= 0 ? `Resto da dare: ${euro(resto)}` : '';
+  }
+  contenuto.querySelectorAll('[data-quota]').forEach((q) => q.onchange = aggiornaImporto);
+  // Se c'è una sola quota la selezioniamo subito
+  const libere = contenuto.querySelectorAll('[data-quota]:not(:disabled)');
+  if (libere.length === 1) { libere[0].checked = true; aggiornaImporto(); }
+
+  metodo.onchange = () => {
+    document.getElementById('box-contanti').classList.toggle('nascosto', metodo.value !== 'contanti');
+    aggiornaResto();
+  };
+  ricevuti.oninput = aggiornaResto;
+  importo.oninput = aggiornaResto;
+
+  document.getElementById('btn-paga').onclick = () => prova(async () => {
+    const ids = quoteSelezionate().map((q) => Number(q.dataset.quota));
+    if (metodo.value === 'contanti' && ricevuti.value && Number(ricevuti.value) < Number(importo.value)) {
+      throw new Error('I contanti ricevuti sono meno dell\'importo');
+    }
+    const r = await api(`/api/cassa/conti/${c.id}/pagamenti`, 'POST', { allocation_ids: ids, method: metodo.value, amount: importo.value });
+    toast(r.elettronico ? '📟 Pagamento inviato al terminale: attendi l\'esito' : '💶 Pagamento in contanti registrato');
+  });
+
+  contenuto.querySelectorAll('[data-esito]').forEach((b) => b.onclick = () => prova(() =>
+    api(`/api/cassa/pagamenti/${b.dataset.pagamento}/esito`, 'POST', { esito: b.dataset.esito })));
+
+  document.getElementById('btn-annulla-conto').onclick = () => {
+    if (confirm('Annullare il conto? Il tavolo torna aperto (possibile solo senza pagamenti).')) {
+      prova(() => api(`/api/cassa/sessioni/${d.sessione.id}/conto`, 'DELETE'));
+    }
+  };
+
+  document.getElementById('btn-chiudi').onclick = () => prova(async () => {
+    const doc = await api(`/api/cassa/conti/${c.id}/chiudi`, 'POST');
+    sessioneAperta = null;
+    apriModale(`<h2>Documento commerciale emesso</h2><pre class="scontrino">${esc(doc.testo)}</pre>
+      <p class="riga"><button onclick="window.print()">Stampa</button><button class="secondario" data-chiudi>Chiudi</button></p>`);
+  });
+}
+
+// ------------------------------------------------------------
+// SCHEDA COMANDE: monitor dei reparti
+// ------------------------------------------------------------
+async function disegnaComande() {
+  const righe = await api('/api/cassa/comande' + (repartoComande ? '?reparto=' + repartoComande : ''));
+  // Raggruppiamo le righe per ticket
+  const tickets = new Map();
+  for (const r of righe) {
+    if (!tickets.has(r.ticket_id)) tickets.set(r.ticket_id, { id: r.ticket_id, tavolo: r.tavolo, reparto: r.reparto, ora: r.created_at, righe: [] });
+    tickets.get(r.ticket_id).righe.push(r);
+  }
+
+  const filtri = [['', 'Tutti'], ['1', '🍕 Pizzeria'], ['2', '🍝 Ristorante'], ['3', '🍹 Bar']];
+  let html = `<h2>Comande in corso</h2><div class="schede">
+    ${filtri.map(([v, n]) => `<button class="${repartoComande === v ? 'attiva' : ''}" data-reparto="${v}">${n}</button>`).join('')}</div>`;
+  if (!tickets.size) html += '<p class="tenue">Nessuna comanda in corso. 🎉</p>';
+  html += '<div class="griglia">';
+  for (const t of tickets.values()) {
+    const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
+    html += `<div class="ticket">
+      <div><strong>Tavolo ${t.tavolo}</strong> <span class="tenue">· ${esc(t.reparto)} · #${t.id} · ${esc(t.ora.slice(11, 16))}</span></div>
+      ${t.righe.map((r) => `<div class="voce">
+          <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}</div>
+          <div class="riga">${etichettaStato(r.status)}
+            <button class="piccolo secondario" data-riga="${r.id}" data-nuovo="${PROSSIMO[r.status]}">${AZIONE[r.status]}</button></div>
+        </div>`).join('')}
+      ${daAvviare ? `<button class="piccolo" data-avvia-ticket="${t.id}">🔥 Avvia tutto il ticket</button>` : ''}
+    </div>`;
+  }
+  html += '</div><p class="tenue piccolo">Quando una riga passa "In preparazione" il cliente non può più modificarla o annullarla.</p>';
+  contenuto.innerHTML = html;
+
+  contenuto.querySelectorAll('[data-reparto]').forEach((b) => b.onclick = () => { repartoComande = b.dataset.reparto; disegna(); });
+  contenuto.querySelectorAll('[data-riga]').forEach((b) => b.onclick = () => prova(() =>
+    api(`/api/cassa/righe/${b.dataset.riga}/stato`, 'PATCH', { status: b.dataset.nuovo })));
+  contenuto.querySelectorAll('[data-avvia-ticket]').forEach((b) => b.onclick = () => prova(() =>
+    api(`/api/cassa/ticket/${b.dataset.avviaTicket}/avvia`, 'POST')));
+}
+
+// ------------------------------------------------------------
+// SCHEDA STAMPANTI: stato e coda di stampa (simulate)
+// ------------------------------------------------------------
+async function disegnaStampanti() {
+  const { stampanti, coda } = await api('/api/cassa/stampanti');
+  let html = '<h2>Stampanti di reparto (simulate)</h2><div class="griglia">';
+  for (const p of stampanti) {
+    html += `<div class="carta">
+      <h3>🖨️ ${esc(p.reparto)}</h3>
+      <div>${esc(p.name)} · <code>${esc(p.ip_address)}</code></div>
+      <p>${p.online ? '🟢 Online' : '🔴 Offline'} · ${p.in_coda} in coda</p>
+      <button class="piccolo ${p.online ? 'secondario' : ''}" data-stampante="${p.id}" data-online="${p.online ? 0 : 1}">
+        ${p.online ? 'Simula guasto (offline)' : 'Riaccendi (online)'}</button>
+    </div>`;
+  }
+  html += `</div><div class="carta"><h3>Coda di stampa (ultimi 40)</h3>
+    <p class="tenue piccolo">I ticket stampati vengono salvati come file di testo nella cartella <code>stampe/</code> del progetto.</p>
+    <table><thead><tr><th>#</th><th>Reparto</th><th>Tipo</th><th>Stato</th><th>Tentativi</th><th>Creato</th><th></th></tr></thead><tbody>
+    ${coda.map((q) => `<tr><td>${q.id}</td><td>${esc(q.reparto)}</td><td>${q.kind}</td>
+      <td>${{ in_coda: '⏳ In coda', stampato: '✅ Stampato', errore: '❌ Errore' }[q.status]}</td><td>${q.attempts}</td>
+      <td>${esc(q.created_at.slice(11, 19))}</td>
+      <td><button class="piccolo secondario" data-vedi="${q.id}">Vedi</button>
+          <button class="piccolo secondario" data-ristampa="${q.id}">Ristampa</button></td></tr>`).join('')}
+    </tbody></table></div>`;
+  contenuto.innerHTML = html;
+
+  contenuto.querySelectorAll('[data-stampante]').forEach((b) => b.onclick = () => prova(() =>
+    api('/api/cassa/stampanti/' + b.dataset.stampante, 'PATCH', { online: b.dataset.online === '1' })));
+  contenuto.querySelectorAll('[data-ristampa]').forEach((b) => b.onclick = () => prova(() =>
+    api(`/api/cassa/stampa/${b.dataset.ristampa}/ristampa`, 'POST')));
+  contenuto.querySelectorAll('[data-vedi]').forEach((b) => b.onclick = () => {
+    const q = coda.find((x) => x.id === Number(b.dataset.vedi));
+    apriModale(`<pre class="scontrino">${esc(q.content)}</pre><p><button class="secondario" data-chiudi>Chiudi</button></p>`);
+  });
+}
+
+// ------------------------------------------------------------
+// SCHEDA MENÙ: prodotti per reparto con traduzioni IT/EN
+// ------------------------------------------------------------
+async function disegnaProdotti() {
+  const { prodotti, reparti, max } = await api('/api/cassa/prodotti');
+  let html = `<div class="riga"><h2 style="margin:0">Menù</h2><span class="spazio"></span><button id="btn-nuovo">+ Nuovo prodotto</button></div>
+    <p class="tenue">Massimo ${max} prodotti per reparto.</p>`;
+  for (const r of reparti) {
+    const lista = prodotti.filter((p) => p.department_id === r.id);
+    html += `<div class="carta"><h3>${esc(r.name_it)} (${lista.length}/${max})</h3>
+      <table><thead><tr><th>Nome IT</th><th>Nome EN</th><th class="num">Prezzo</th><th>Disponibile</th><th></th></tr></thead><tbody>
+      ${lista.map((p) => `<tr><td>${esc(p.name_it)}<br><small class="tenue">${esc(p.description_it)}</small></td>
+        <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 No'}</td>
+        <td><button class="piccolo secondario" data-modifica="${p.id}">Modifica</button>
+            <button class="piccolo pericolo" data-elimina="${p.id}">Elimina</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  contenuto.innerHTML = html;
+
+  const apriForm = (p) => {
+    p = p || { department_id: reparti[0].id, price: '', available: true, name_it: '', name_en: '', description_it: '', description_en: '' };
+    apriModale(`<h2>${p.id ? 'Modifica' : 'Nuovo'} prodotto</h2>
+      <form id="form-prodotto">
+        <label for="f-rep">Reparto</label>
+        <select id="f-rep">${reparti.map((r) => `<option value="${r.id}" ${r.id === p.department_id ? 'selected' : ''}>${esc(r.name_it)}</option>`).join('')}</select>
+        <label for="f-nit">Nome (italiano)</label><input id="f-nit" required value="${esc(p.name_it)}">
+        <label for="f-dit">Descrizione (italiano)</label><input id="f-dit" value="${esc(p.description_it)}">
+        <label for="f-nen">Nome (inglese)</label><input id="f-nen" required value="${esc(p.name_en)}">
+        <label for="f-den">Descrizione (inglese)</label><input id="f-den" value="${esc(p.description_en)}">
+        <label for="f-prezzo">Prezzo €</label><input id="f-prezzo" type="number" step="0.01" min="0.01" required value="${p.price}">
+        <label><input type="checkbox" id="f-disp" ${p.available ? 'checked' : ''}> Disponibile</label>
+        <p class="riga"><button type="submit">Salva</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
+      </form>`);
+    document.getElementById('form-prodotto').onsubmit = (e) => {
+      e.preventDefault();
+      const dati = {
+        department_id: document.getElementById('f-rep').value,
+        name_it: document.getElementById('f-nit').value, description_it: document.getElementById('f-dit').value,
+        name_en: document.getElementById('f-nen').value, description_en: document.getElementById('f-den').value,
+        price: document.getElementById('f-prezzo').value, available: document.getElementById('f-disp').checked
+      };
+      prova(async () => {
+        await api('/api/cassa/prodotti' + (p.id ? '/' + p.id : ''), p.id ? 'PUT' : 'POST', dati);
+        chiudiModale();
+        toast('Prodotto salvato');
+      });
+    };
+  };
+  document.getElementById('btn-nuovo').onclick = () => apriForm();
+  contenuto.querySelectorAll('[data-modifica]').forEach((b) => b.onclick = () => apriForm(prodotti.find((p) => p.id === Number(b.dataset.modifica))));
+  contenuto.querySelectorAll('[data-elimina]').forEach((b) => b.onclick = () => {
+    if (confirm('Eliminare il prodotto dal menù?')) prova(() => api('/api/cassa/prodotti/' + b.dataset.elimina, 'DELETE'));
+  });
+}
+
+// ------------------------------------------------------------
+// SCHEDA DOCUMENTI FISCALI: registratore telematico simulato
+// ------------------------------------------------------------
+async function disegnaFiscale() {
+  const { rt, documenti } = await api('/api/cassa/rt');
+  contenuto.innerHTML = `
+    <h2>Registratore telematico</h2>
+    <div class="carta">
+      <div>${esc(rt.name)} · ${esc(rt.model)} · matricola <code>${esc(rt.serial)}</code></div>
+      <p>${rt.online ? '🟢 Online' : '🔴 Offline: la chiusura dei conti verrà bloccata'}</p>
+      <button class="piccolo ${rt.online ? 'secondario' : ''}" id="btn-rt">${rt.online ? 'Simula RT non raggiungibile' : 'Riporta RT online'}</button>
+      <p class="tenue piccolo">⚠️ Simulazione didattica: i documenti qui non hanno valore fiscale. Con un RT reale serve conoscere marca, modello e protocollo.</p>
+    </div>
+    <div class="carta"><h3>Documenti emessi</h3>
+      <table><thead><tr><th>N.</th><th>Data</th><th>Tavolo</th><th>Esito</th><th class="num">Totale</th><th></th></tr></thead><tbody>
+      ${documenti.map((f) => `<tr><td>${esc(f.doc_number)}</td><td>${esc(f.created_at)}</td><td>${f.tavolo}</td>
+        <td>${f.status === 'emesso' ? '✅ Emesso' : '❌ Errore RT'}</td><td class="num">${euro(f.total)}</td>
+        <td><button class="piccolo secondario" data-doc="${f.id}">Vedi</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+  document.getElementById('btn-rt').onclick = () => prova(() => api('/api/cassa/rt', 'PATCH', { online: !rt.online }));
+  contenuto.querySelectorAll('[data-doc]').forEach((b) => b.onclick = () => {
+    const f = documenti.find((x) => x.id === Number(b.dataset.doc));
+    apriModale(`<pre class="scontrino">${esc(f.content)}</pre><p class="riga"><button onclick="window.print()">Stampa</button><button class="secondario" data-chiudi>Chiudi</button></p>`);
+  });
+}
+
+// ------------------------------------------------------------
+// SCHEDA STORICO: transazioni e registro operazioni
+// ------------------------------------------------------------
+async function disegnaStorico() {
+  const [transazioni, registro] = await Promise.all([api('/api/cassa/transazioni'), api('/api/cassa/registro')]);
+  contenuto.innerHTML = `
+    <h2>Storico</h2>
+    <div class="carta"><h3>Transazioni (ultime 100)</h3>
+      <table><thead><tr><th>#</th><th>Data</th><th>Tavolo</th><th>Modalità</th><th>Metodo</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
+      ${transazioni.map((p) => `<tr><td>${p.id}</td><td>${esc(p.created_at)}</td><td>${p.tavolo}</td><td>${esc(NOMI_MODO[p.mode])}</td>
+        <td>${esc(p.metodo)}</td><td>${{ approvato: '✅', rifiutato: '❌', in_attesa: '⏳' }[p.status]} ${p.status}</td><td class="num">${euro(p.amount)}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="carta"><h3>Registro operazioni (ultime 100)</h3>
+      <table><thead><tr><th>Data</th><th>Chi</th><th>Operazione</th><th>Dettagli</th></tr></thead><tbody>
+      ${registro.map((r) => `<tr><td>${esc(r.created_at)}</td><td>${esc(r.actor)}</td><td>${esc(r.action)}</td><td>${esc(r.details)}</td></tr>`).join('')}
+      </tbody></table></div>`;
+}
+
+// ------------------------------------------------------------
+// AVVIO + aggiornamento automatico
+// ------------------------------------------------------------
+inizializzaTema('linfa-tema-cassa', document.getElementById('btn-tema'));
+avvia();
+
+// Ogni 10 secondi aggiorna tavoli e comande (se non si sta scrivendo o con una finestra aperta)
+setInterval(() => {
+  const modaleAperta = !document.getElementById('modale').classList.contains('nascosto');
+  const staScrivendo = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  const app = !document.getElementById('sezione-app').classList.contains('nascosto');
+  if (app && !modaleAperta && !staScrivendo && ['tavoli', 'comande', 'stampanti'].includes(schedaAttiva)) {
+    // Nel dettaglio tavolo con un conto aperto non aggiorniamo, per non perdere le quote selezionate
+    if (sessioneAperta && document.querySelector('[data-quota]:checked')) return;
+    disegna();
+  }
+}, 10000);

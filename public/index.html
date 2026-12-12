@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINFA - Ristorante Pizzeria vegano</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- BARRA IN ALTO: logo, lingua, tema, uscita -->
+  <header class="barra">
+    <img src="/img/logo-linfa.jpeg" alt="LINFA Ristorante Pizzeria" class="logo">
+    <div class="azioni">
+      <select id="lingua" aria-label="Lingua / Language" style="width:auto">
+        <option value="it">🇮🇹 Italiano</option>
+        <option value="en">🇬🇧 English</option>
+      </select>
+      <button id="btn-tema" class="secondario" data-i18n-title="tema" title="Tema">🌓</button>
+      <button id="btn-esci" class="secondario nascosto" data-i18n="esci">Esci</button>
+    </div>
+  </header>
+
+  <main class="contenitore">
+
+    <!-- 1) SEZIONE ACCESSO: visibile a chi non ha fatto il login -->
+    <section id="sezione-accesso" class="nascosto">
+      <div class="hero">
+        <img src="/img/logo-linfa.jpeg" alt="LINFA">
+        <p data-i18n="benvenuto">Cucina vegetale, forno a legna e convivialità.</p>
+        <p class="tenue" data-i18n="invito"></p>
+      </div>
+
+      <div class="carta accesso">
+        <div class="schede" role="tablist">
+          <button class="attiva" data-scheda-accesso="login" data-i18n="accedi">Accedi</button>
+          <button data-scheda-accesso="registrazione" data-i18n="registrati">Registrati</button>
+        </div>
+
+        <form id="form-login">
+          <label for="login-email" data-i18n="email">Email</label>
+          <input id="login-email" type="email" required autocomplete="email">
+          <label for="login-password" data-i18n="password">Password</label>
+          <input id="login-password" type="password" required autocomplete="current-password">
+          <p><button type="submit" data-i18n="accedi">Accedi</button></p>
+        </form>
+
+        <form id="form-registrazione" class="nascosto">
+          <label for="reg-nome" data-i18n="nome">Nome</label>
+          <input id="reg-nome" required autocomplete="given-name">
+          <label for="reg-cognome" data-i18n="cognome">Cognome</label>
+          <input id="reg-cognome" required autocomplete="family-name">
+          <label for="reg-email" data-i18n="email">Email</label>
+          <input id="reg-email" type="email" required autocomplete="email">
+          <label for="reg-password" data-i18n="password">Password</label>
+          <input id="reg-password" type="password" required minlength="8" autocomplete="new-password">
+          <small class="tenue" data-i18n="password_aiuto"></small>
+          <p class="tenue piccolo" data-i18n="privacy"></p>
+          <p><button type="submit" data-i18n="crea_account">Crea account</button></p>
+        </form>
+        <div id="errore-accesso" class="avviso errore nascosto" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- 2) SEZIONE CODICE TAVOLO: loggato ma non ancora seduto -->
+    <section id="sezione-codice" class="nascosto">
+      <div class="carta accesso">
+        <h2><span data-i18n="ciao">Ciao</span> <span class="nome-cliente"></span>!</h2>
+        <h3 data-i18n="codice_titolo"></h3>
+        <p class="tenue" data-i18n="codice_testo"></p>
+        <form id="form-codice">
+          <label for="codice" data-i18n="codice">Codice tavolo</label>
+          <input id="codice" required maxlength="6" style="text-transform:uppercase; letter-spacing:0.3em; font-size:1.3rem">
+          <p><button type="submit" data-i18n="conferma">Conferma</button></p>
+        </form>
+        <div id="errore-codice" class="avviso errore nascosto" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- 3) SEZIONE TAVOLO: menù, il mio ordine, pre-conto -->
+    <section id="sezione-tavolo" class="nascosto">
+      <div class="riga">
+        <h2 style="margin:0"><span data-i18n="tavolo">Tavolo</span> <span id="numero-tavolo"></span></h2>
+        <span class="tenue">· <span data-i18n="ciao">Ciao</span> <span class="nome-cliente"></span></span>
+      </div>
+      <div id="stato-tavolo" class="avviso info" role="status"></div>
+
+      <div class="schede" role="tablist">
+        <button class="attiva" data-scheda="menu" data-i18n="menu">Menù</button>
+        <button data-scheda="mio-ordine" data-i18n="mio_ordine">Il mio ordine</button>
+        <button data-scheda="preconto" data-i18n="preconto">Conto del tavolo</button>
+      </div>
+
+      <div id="scheda-menu"></div>
+      <div id="scheda-mio-ordine" class="carta nascosto"></div>
+      <div id="scheda-preconto" class="carta nascosto"></div>
+    </section>
+  </main>
+
+  <!-- CARRELLO (in basso, visibile nella scheda menù) -->
+  <div id="carrello" class="carrello nascosto">
+    <div class="contenitore" style="padding:0">
+      <div class="riga">
+        <strong>🛒 <span data-i18n="carrello">Carrello</span></strong>
+        <span id="carrello-riepilogo" class="tenue"></span>
+        <span class="spazio"></span>
+        <button id="btn-svuota" class="secondario piccolo" data-i18n="svuota">Svuota</button>
+        <button id="btn-invia" data-i18n="invia_ordine">Invia ordine</button>
+      </div>
+      <div id="carrello-righe" class="piccolo"></div>
+    </div>
+  </div>
+
+  <script src="/js/comune.js"></script>
+  <script src="/js/traduzioni.js"></script>
+  <script src="/js/cliente.js"></script>
+</body>
+</html>

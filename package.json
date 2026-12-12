@@ -1,0 +1,23 @@
+{
+  "name": "linfa-gestionale",
+  "version": "1.0.0",
+  "description": "Gestionale per il ristorante-pizzeria vegano LINFA: landing page clienti + cassa (compito scolastico)",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "node database/init-db.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "mysql2": "^3.11.5",
+    "qrcode": "^1.5.4"
+  }
+}

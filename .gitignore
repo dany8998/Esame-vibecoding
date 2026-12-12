@@ -1,0 +1,9 @@
+# Librerie scaricate da npm (si reinstallano con "npm install")
+node_modules/
+# File con password e impostazioni locali: NON va pubblicato
+.env
+# Ticket "stampati" dalle stampanti simulate
+stampe/
+# File di sistema
+.DS_Store
+Thumbs.db
