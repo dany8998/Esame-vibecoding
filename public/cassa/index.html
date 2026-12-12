@@ -13,6 +13,14 @@
       <img src="/img/logo-linfa.jpeg" alt="LINFA" class="logo">
       <strong>Gestionale · Cassa</strong>
     </div>
+    <!-- Barra di stato (specifiche v3): tavolo selezionato, ritorno alla mappa, rete, stampanti, RT -->
+    <div id="barra-stato" class="barra-stato nascosto" aria-live="polite">
+      <span id="tavolo-corrente" class="tavolo-corrente"></span>
+      <button id="btn-mappa" class="piccolo secondario">🗺️ Mappa tavoli</button>
+      <span id="ind-rete" class="indicatore">🌐 Rete</span>
+      <span id="ind-stampanti" class="indicatore">🖨️ Stampanti</span>
+      <span id="ind-rt" class="indicatore">🧮 RT</span>
+    </div>
     <div class="azioni">
       <button id="btn-tema" class="secondario" title="Tema chiaro/scuro">🌓</button>
       <button id="btn-esci" class="secondario nascosto">Esci</button>
@@ -45,6 +53,7 @@
         <button data-scheda="riepilogo">📊 Oggi</button>
         <button data-scheda="storico">🕘 Storico</button>
       </nav>
+      <div id="avviso-stampa" class="avviso errore avviso-stampa nascosto" role="alert"></div>
       <div id="contenuto"></div>
     </section>
   </main>

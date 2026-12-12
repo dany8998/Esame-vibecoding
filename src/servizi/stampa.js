@@ -16,6 +16,7 @@ const { dataOra } = require('../utils');
 const CARTELLA_STAMPE = path.join(__dirname, '..', '..', 'stampe');
 const RIGA = '='.repeat(32);
 const TRATTINI = '-'.repeat(32);
+const TENTATIVI_MAX = 3; // tentativi prima di segnalare l'errore di stampa
 
 // Crea il testo del ticket di reparto e lo mette in coda di stampa
 async function accodaComanda(conn, ticketId) {
@@ -76,8 +77,12 @@ async function elaboraCoda() {
 
   for (const t of daStampare) {
     if (!t.online) {
-      // Stampante spenta: riproveremo al prossimo giro
-      await db.query('UPDATE print_queue SET attempts = attempts + 1 WHERE id = ?', [t.id]);
+      // Stampante spenta: riproviamo al prossimo giro. Dopo 3 tentativi falliti
+      // il ticket va in "errore" e la cassa mostra l'avviso con Ristampa / Verifica coda.
+      await db.query(
+        `UPDATE print_queue SET attempts = attempts + 1,
+                status = CASE WHEN attempts + 1 >= ? THEN 'errore' ELSE status END WHERE id = ?`,
+        [TENTATIVI_MAX, t.id]);
       continue;
     }
     try {

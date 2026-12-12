@@ -241,16 +241,22 @@ async function rigaModificabile(conn, rigaId, customerId) {
   return r;
 }
 
-// Cambia la quantità di una riga (solo se non è ancora in preparazione)
+// Cambia quantità e/o nota di una riga (solo se non è ancora in preparazione)
 router.patch('/righe/:id', gestisci(async (req, res) => {
   const quantita = parseInt(req.body.quantity, 10);
   if (!quantita || quantita < 1 || quantita > 20) throw new ErroreApp(400, 'Quantità non valida', 'QUANTITA_NON_VALIDA');
   await db.transaction(async (conn) => {
     const r = await rigaModificabile(conn, req.params.id, req.session.customerId);
-    if (r.quantity === quantita) return;
-    await conn.query('UPDATE order_items SET quantity = ? WHERE id = ?', [quantita, r.id]);
-    await accodaVariazione(conn, r.id, `quantità da ${r.quantity} a ${quantita}`);
-    await registra(`cliente #${req.session.customerId}`, 'modifica_riga', `riga #${r.id} qta ${r.quantity}->${quantita}`, conn);
+    // Se la nota non viene inviata resta quella di prima
+    const nota = req.body.note === undefined ? (r.note || '') : String(req.body.note).trim().slice(0, 200);
+    const cambi = [];
+    if (r.quantity !== quantita) cambi.push(`quantità da ${r.quantity} a ${quantita}`);
+    if ((r.note || '') !== nota) cambi.push(`nota: "${nota || '(nessuna)'}"`);
+    if (!cambi.length) return;
+    await conn.query("UPDATE order_items SET quantity = ?, note = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [quantita, nota, r.id]);
+    await accodaVariazione(conn, r.id, cambi.join(', '));
+    await registra(`cliente #${req.session.customerId}`, 'modifica_riga', `riga #${r.id}: ${cambi.join(', ')}`, conn);
   });
   res.json({ ok: true });
 }));

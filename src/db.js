@@ -54,6 +54,10 @@ database.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     interface TEXT NOT NULL CHECK (interface IN ('cassa','cliente')), user_id INTEGER NOT NULL,
     theme TEXT NOT NULL DEFAULT 'chiaro' CHECK (theme IN ('chiaro','scuro')), UNIQUE (interface, user_id));
+  CREATE TABLE IF NOT EXISTS payment_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL, order_item_id INTEGER NOT NULL,
+    FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+    FOREIGN KEY (order_item_id) REFERENCES order_items(id));
 `);
 
 // Prepara i parametri per SQLite:

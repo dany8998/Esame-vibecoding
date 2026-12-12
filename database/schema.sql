@@ -239,6 +239,15 @@ CREATE TABLE payment_allocations (
   FOREIGN KEY (allocation_id) REFERENCES bill_allocations(id) ON DELETE CASCADE
 );
 
+-- Pagamento "su righe specifiche" (specifiche v3): quali righe ha pagato un pagamento
+CREATE TABLE payment_items (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  payment_id    INTEGER NOT NULL,
+  order_item_id INTEGER NOT NULL,
+  FOREIGN KEY (payment_id)    REFERENCES payments(id) ON DELETE CASCADE,
+  FOREIGN KEY (order_item_id) REFERENCES order_items(id)
+);
+
 -- ---------------------------------------------------------------------
 -- 6. REGISTRATORE TELEMATICO (SIMULATO) E DOCUMENTI FISCALI
 -- ---------------------------------------------------------------------
