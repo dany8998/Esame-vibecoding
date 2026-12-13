@@ -282,6 +282,7 @@ CREATE TABLE audit_log (
   actor      TEXT  NOT NULL,             -- es. "cassa" oppure "cliente #3"
   action     TEXT  NOT NULL,             -- es. "apertura_tavolo"
   details    TEXT NOT NULL DEFAULT '',
+  session_id INTEGER NULL,               -- tavolo (sessione) a cui si riferisce, per i filtri
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
