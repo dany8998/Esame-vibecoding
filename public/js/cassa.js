@@ -108,7 +108,7 @@ async function avvia() {
   document.getElementById('sezione-app').classList.toggle('nascosto', !autenticato);
   document.getElementById('btn-esci').classList.toggle('nascosto', !autenticato);
   document.getElementById('barra-stato').classList.toggle('nascosto', !autenticato);
-  if (autenticato) disegna();
+  if (autenticato) { disegna(); controllaNovita(); }
 }
 
 document.getElementById('form-login').addEventListener('submit', async (e) => {
@@ -139,7 +139,9 @@ function vaiAScheda(nome) {
   schedaAttiva = nome;
   sessioneAperta = null;
   document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b.dataset.scheda === nome));
-  disegna();
+  // Se la scheda ci mette più di un attimo a caricare mostriamo la rotellina
+  const attesa = setTimeout(() => { contenuto.innerHTML = htmlCaricamento(); }, 150);
+  disegna().finally(() => clearTimeout(attesa));
 }
 document.querySelectorAll('[data-scheda]').forEach((btn) => {
   btn.addEventListener('click', () => vaiAScheda(btn.dataset.scheda));
@@ -148,7 +150,7 @@ document.querySelectorAll('[data-scheda]').forEach((btn) => {
 function disegna() {
   aggiornaBarraStato();
   const funzioni = { riepilogo: disegnaRiepilogo, tavoli: sessioneAperta ? disegnaDettaglioTavolo : disegnaTavoli, comande: disegnaComande, stampanti: disegnaStampanti, prodotti: disegnaProdotti, fiscale: disegnaFiscale, storico: disegnaStorico };
-  funzioni[schedaAttiva]().catch((err) => {
+  return funzioni[schedaAttiva]().catch((err) => {
     if (err.status === 401) return avvia();
     contenuto.innerHTML = `<div class="avviso errore">${esc(err.message)}</div>`;
   });
@@ -188,7 +190,8 @@ async function disegnaTavoli() {
     if (btn.dataset.sessione) {
       sessioneAperta = Number(btn.dataset.sessione);
     } else {
-      if (!confirm('Aprire questo tavolo e abilitare le ordinazioni?')) return;
+      if (!(await conferma({ titolo: `Aprire il tavolo ${btn.querySelector('h3').textContent.replace('Tavolo ', '')}?`,
+        testo: 'Verrà creato un codice/QR e le ordinazioni saranno abilitate.', ok: 'Apri tavolo' }))) return;
       const r = await api(`/api/cassa/tavoli/${btn.dataset.tavolo}/apri`, 'POST');
       sessioneAperta = r.session_id;
     }
@@ -234,7 +237,7 @@ async function disegnaDettaglioTavolo() {
     <div class="carta">
       <div class="riga"><h3 style="margin:0">Righe ordinate</h3><span class="spazio"></span>
         <span class="tenue piccolo">✏️ modificabili solo in stato Ricevuto · 🔒 bloccate dalla preparazione in poi</span></div>
-      ${d.righe.length === 0 ? '<p class="tenue">Nessun ordine.</p>' : `
+      ${d.righe.length === 0 ? htmlVuoto('🍽️', 'Nessun ordine ancora', 'Quando i clienti ordinano dal telefono, le righe compaiono qui da sole.') : `
       <table><thead><tr>${pagaRighe ? '<th>Paga</th>' : ''}<th>Cliente</th><th>Prodotto</th><th>Reparto</th><th>Q.tà</th><th>Inviata</th><th>Stampa</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>
       ${d.righe.map((r) => `<tr class="${modificabile(r) || r.status === 'annullato' ? '' : 'riga-bloccata'}">
           ${pagaRighe ? `<td>${r.status === 'annullato' ? '' : r.pagata ? '<span class="piccolo">✅ Pagata</span>'
@@ -263,7 +266,10 @@ async function disegnaDettaglioTavolo() {
       await navigator.clipboard.writeText(d.link);
       toast('Link copiato: incollalo nel browser del cliente');
     } catch {
-      prompt('Copia questo link:', d.link); // se il browser non permette la copia automatica
+      // se il browser non permette la copia automatica mostriamo il link da copiare a mano
+      apriModale(`<h2>Copia il link</h2><p>Seleziona il link e copialo con Ctrl+C:</p>
+        <input id="link-da-copiare" readonly value="${esc(d.link)}"><p><button class="secondario" data-chiudi>Chiudi</button></p>`);
+      document.getElementById('link-da-copiare').select();
     }
   };
   const btnOrdini = document.getElementById('btn-ordini');
@@ -345,6 +351,7 @@ function htmlCreaConto(d) {
 function collegaEventiCreaConto(d) {
   const vuoto = document.getElementById('btn-chiudi-vuoto');
   if (vuoto) vuoto.onclick = () => prova(async () => {
+    if (!(await conferma({ titolo: 'Chiudere il tavolo senza consumazioni?', testo: 'Il codice del tavolo non funzionerà più.', ok: 'Chiudi tavolo' }))) return;
     await api(`/api/cassa/sessioni/${d.sessione.id}/chiudi-vuoto`, 'POST');
     sessioneAperta = null;
   });
@@ -489,13 +496,16 @@ function collegaEventiConto(d) {
   contenuto.querySelectorAll('[data-esito]').forEach((b) => b.onclick = () => prova(() =>
     api(`/api/cassa/pagamenti/${b.dataset.pagamento}/esito`, 'POST', { esito: b.dataset.esito })));
 
-  document.getElementById('btn-annulla-conto').onclick = () => {
-    if (confirm('Annullare il conto? Il tavolo torna aperto (possibile solo senza pagamenti).')) {
-      prova(() => api(`/api/cassa/sessioni/${d.sessione.id}/conto`, 'DELETE'));
-    }
-  };
+  document.getElementById('btn-annulla-conto').onclick = () => prova(async () => {
+    if (!(await conferma({ titolo: 'Annullare il conto?', testo: 'Il tavolo torna aperto e si potrà scegliere un\'altra modalità. Possibile solo se non ci sono pagamenti.', ok: 'Sì, annulla il conto', annulla: 'No', pericolo: true }))) return;
+    await api(`/api/cassa/sessioni/${d.sessione.id}/conto`, 'DELETE');
+    toast('Conto annullato: il tavolo è di nuovo aperto');
+  });
 
   document.getElementById('btn-chiudi').onclick = () => prova(async () => {
+    if (!(await conferma({ titolo: `Chiudere il tavolo ${d.sessione.table_number}?`,
+      testo: `Verrà emesso il documento commerciale (${euro(c.total)}) e il tavolo tornerà libero. L'operazione non si può annullare.`,
+      ok: 'Chiudi e invia all\'RT', annulla: 'Non ancora' }))) return;
     const doc = await api(`/api/cassa/conti/${c.id}/chiudi`, 'POST');
     sessioneAperta = null;
     apriModale(`<h2>Documento commerciale emesso</h2><pre class="scontrino">${esc(doc.testo)}</pre>
@@ -535,7 +545,7 @@ async function disegnaComande() {
       <option value="">Tutti i tavoli (vista globale)</option>
       ${tavoliAperti.map((t) => `<option value="${t.number}" ${String(t.number) === tavoloComande ? 'selected' : ''}>Tavolo ${t.number}</option>`).join('')}
     </select></div>`;
-  if (!tickets.size) html += '<p class="tenue">Nessuna comanda in corso. 🎉</p>';
+  if (!tickets.size) html += htmlVuoto('🎉', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
     const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
@@ -609,7 +619,7 @@ async function disegnaStampanti() {
 // SCHEDA MENÙ: prodotti per reparto con traduzioni IT/EN
 // ------------------------------------------------------------
 async function disegnaProdotti() {
-  const { prodotti, reparti, max, allergeni } = await api('/api/cassa/prodotti');
+  const { prodotti, reparti, max, allergeni, immagini } = await api('/api/cassa/prodotti');
   const NOMI_ALLERGENI = { glutine: 'glutine', frutta_guscio: 'frutta a guscio', arachidi: 'arachidi', soia: 'soia', sedano: 'sedano', senape: 'senape', sesamo: 'sesamo', solfiti: 'solfiti', lupini: 'lupini' };
   let html = `<div class="riga"><h2 style="margin:0">Menù</h2><span class="spazio"></span><button id="btn-nuovo">+ Nuovo prodotto</button></div>
     <p class="tenue">Massimo ${max} prodotti per reparto.</p>`;
@@ -640,11 +650,21 @@ async function disegnaProdotti() {
         <label><input type="checkbox" id="f-disp" ${p.available ? 'checked' : ''}> Disponibile</label>
         <label><input type="checkbox" id="f-gf" ${p.gluten_free ? 'checked' : ''}> 🌾 Senza glutine</label>
         <label><input type="checkbox" id="f-spicy" ${p.spicy ? 'checked' : ''}> 🌶️ Piccante</label>
+        <label for="f-img">Immagine del piatto</label>
+        <div class="riga"><select id="f-img" style="flex:1"><option value="">Nessuna (icona del reparto)</option>
+          ${immagini.map((f) => `<option value="${esc(f)}" ${f === p.image ? 'selected' : ''}>${esc(f.replace('img/piatti/', ''))}</option>`).join('')}</select>
+          <img id="f-img-anteprima" class="anteprima-piatto ${p.image ? '' : 'nascosto'}" src="/${esc(p.image || '')}" alt=""></div>
+        <p class="tenue piccolo">Per usare una foto vera copiala nella cartella <code>public/img/piatti</code> e ricarica la pagina.</p>
         <fieldset class="allergeni-form"><legend>⚠️ Allergeni</legend>
           ${allergeni.map((a) => `<label class="casella"><input type="checkbox" data-allergene="${a}" ${(p.allergens || '').split(',').includes(a) ? 'checked' : ''}> ${NOMI_ALLERGENI[a]}</label>`).join('')}
         </fieldset>
         <p class="riga"><button type="submit">Salva</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
       </form>`);
+    document.getElementById('f-img').onchange = (e) => {
+      const anteprima = document.getElementById('f-img-anteprima');
+      anteprima.classList.toggle('nascosto', !e.target.value);
+      if (e.target.value) anteprima.src = '/' + e.target.value;
+    };
     document.getElementById('form-prodotto').onsubmit = (e) => {
       e.preventDefault();
       const dati = {
@@ -653,7 +673,8 @@ async function disegnaProdotti() {
         name_en: document.getElementById('f-nen').value, description_en: document.getElementById('f-den').value,
         price: document.getElementById('f-prezzo').value, available: document.getElementById('f-disp').checked,
         gluten_free: document.getElementById('f-gf').checked, spicy: document.getElementById('f-spicy').checked,
-        allergens: [...document.querySelectorAll('[data-allergene]:checked')].map((c) => c.dataset.allergene)
+        allergens: [...document.querySelectorAll('[data-allergene]:checked')].map((c) => c.dataset.allergene),
+        image: document.getElementById('f-img').value
       };
       prova(async () => {
         await api('/api/cassa/prodotti' + (p.id ? '/' + p.id : ''), p.id ? 'PUT' : 'POST', dati);
@@ -664,9 +685,11 @@ async function disegnaProdotti() {
   };
   document.getElementById('btn-nuovo').onclick = () => apriForm();
   contenuto.querySelectorAll('[data-modifica]').forEach((b) => b.onclick = () => apriForm(prodotti.find((p) => p.id === Number(b.dataset.modifica))));
-  contenuto.querySelectorAll('[data-elimina]').forEach((b) => b.onclick = () => {
-    if (confirm('Eliminare il prodotto dal menù?')) prova(() => api('/api/cassa/prodotti/' + b.dataset.elimina, 'DELETE'));
-  });
+  contenuto.querySelectorAll('[data-elimina]').forEach((b) => b.onclick = () => prova(async () => {
+    if (!(await conferma({ titolo: 'Eliminare il prodotto dal menù?', testo: 'I clienti non lo vedranno più. Gli ordini già fatti restano nello storico.', ok: 'Elimina', pericolo: true }))) return;
+    await api('/api/cassa/prodotti/' + b.dataset.elimina, 'DELETE');
+    toast('Prodotto eliminato');
+  }));
 }
 
 // ------------------------------------------------------------
@@ -727,13 +750,13 @@ async function disegnaRiepilogo() {
             <div class="riga"><strong>${i + 1}. ${esc(p.nome)}</strong><span class="tenue piccolo">${esc(p.reparto)}</span>
               <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
             <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
-          </div>`).join('') : '<p class="tenue">Nessun ordine in questo giorno.</p>'}
+          </div>`).join('') : htmlVuoto('📭', 'Nessun ordine in questo giorno')}
       </div>
       <div class="carta"><h3>💳 Incasso per metodo</h3>
         ${r.per_metodo.length ? `<table><thead><tr><th>Metodo</th><th class="num">Pagamenti</th><th class="num">Totale</th></tr></thead><tbody>
           ${r.per_metodo.map((m) => `<tr><td>${esc(m.metodo)}</td><td class="num">${m.numero}</td><td class="num">${euro(m.totale)}</td></tr>`).join('')}
           </tbody><tfoot><tr><th>Totale</th><th></th><th class="num">${euro(r.incasso)}</th></tr></tfoot></table>`
-          : '<p class="tenue">Nessun pagamento in questo giorno.</p>'}
+          : htmlVuoto('💤', 'Nessun pagamento in questo giorno')}
       </div>
     </div>`;
   document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
@@ -815,7 +838,7 @@ async function disegnaStorico() {
       </form>
       <p class="totale-risultati" id="totale-transazioni"><strong>${trans.trovate}</strong> ${trans.trovate === 1 ? 'transazione' : 'transazioni'}
         · incasso approvato <strong>${euro(trans.incasso)}</strong></p>
-      ${trans.righe.length === 0 ? '<p class="tenue">Nessuna transazione con questi filtri.</p>' : `
+      ${trans.righe.length === 0 ? htmlVuoto('🔍', 'Nessuna transazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
       <table><thead><tr><th>#</th><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Metodo</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
       ${trans.righe.map((p) => `<tr><td>${p.id}</td><td>${esc(dataItaliana(p.created_at))}</td><td>${esc(p.created_at.slice(11, 16))}</td>
         <td>${p.tavolo}</td><td>${esc(NOMI_MODO[p.mode])}</td>
@@ -829,7 +852,7 @@ async function disegnaStorico() {
       </form>
       <p class="tenue piccolo">I risultati si aggiornano da soli quando cambi un filtro. "Modalità di conto" mostra le operazioni dei tavoli il cui conto è stato fatto in quel modo.</p>
       <p class="totale-risultati" id="totale-registro"><strong>${reg.trovate}</strong> ${reg.trovate === 1 ? 'operazione' : 'operazioni'}</p>
-      ${reg.righe.length === 0 ? '<p class="tenue">Nessuna operazione con questi filtri.</p>' : `
+      ${reg.righe.length === 0 ? htmlVuoto('🔍', 'Nessuna operazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
       <table><thead><tr><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Chi</th><th>Operazione</th><th>Dettagli</th></tr></thead><tbody>
       ${reg.righe.map((r) => `<tr><td>${esc(dataItaliana(r.created_at))}</td><td>${esc(r.created_at.slice(11, 16))}</td>
         <td>${r.tavolo || '—'}</td><td>${r.mode ? esc(NOMI_MODO[r.mode]) : '—'}</td>
@@ -865,6 +888,122 @@ function dataItaliana(testo) {
   const [a, m, g] = testo.slice(0, 10).split('-');
   return `${g}/${m}/${a}`;
 }
+
+// ------------------------------------------------------------
+// SUONI E AVVISI: nuova comanda e piatto pronto
+// Ogni 8 secondi la cassa controlla le comande: se c'è un ticket nuovo
+// o una riga appena diventata "Pronto" mostra una notifica e fa un suono.
+// ------------------------------------------------------------
+let ticketVisti = null;   // id dei ticket già visti (null = primo controllo)
+let prontiVisti = null;   // id delle righe già viste in stato "pronto"
+let suoniAttivi = localStorage.getItem('linfa-suoni') !== 'no';
+let audio = null;
+
+// Suono sintetizzato con la Web Audio API (nessun file da scaricare)
+function suona(note) {
+  if (!suoniAttivi) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    note.forEach(([frequenza, inizio, durata]) => {
+      const osc = audio.createOscillator();
+      const volume = audio.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = frequenza;
+      const t0 = audio.currentTime + inizio;
+      volume.gain.setValueAtTime(0.0001, t0);
+      volume.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, t0 + durata);
+      osc.connect(volume).connect(audio.destination);
+      osc.start(t0);
+      osc.stop(t0 + durata + 0.05);
+    });
+  } catch { /* browser senza audio: pazienza */ }
+}
+const SUONO_COMANDA = [[660, 0, 0.18], [880, 0.2, 0.25]];
+const SUONO_PRONTO = [[784, 0, 0.12], [988, 0.14, 0.12], [1175, 0.28, 0.3]];
+
+function aggiornaPulsanteSuono() {
+  const b = document.getElementById('btn-suono');
+  b.textContent = suoniAttivi ? '🔔' : '🔕';
+  b.setAttribute('aria-pressed', String(suoniAttivi));
+  b.title = suoniAttivi ? 'Suoni attivi: clicca per silenziare (S)' : 'Suoni spenti: clicca per attivarli (S)';
+}
+function cambiaSuoni() {
+  suoniAttivi = !suoniAttivi;
+  localStorage.setItem('linfa-suoni', suoniAttivi ? 'si' : 'no');
+  aggiornaPulsanteSuono();
+  toast(suoniAttivi ? 'Suoni degli avvisi attivati' : 'Suoni degli avvisi disattivati', 'info');
+  suona(SUONO_COMANDA);
+}
+document.getElementById('btn-suono').addEventListener('click', cambiaSuoni);
+aggiornaPulsanteSuono();
+
+async function controllaNovita() {
+  if (document.getElementById('sezione-app').classList.contains('nascosto')) return;
+  let righe;
+  try { righe = await api('/api/cassa/comande'); } catch { return; }
+  const ticket = new Map();
+  for (const r of righe) if (!ticket.has(r.ticket_id)) ticket.set(r.ticket_id, r);
+  const pronti = righe.filter((r) => r.status === 'pronto');
+
+  // Badge sulla scheda Comande: ticket con righe ancora da avviare
+  const daAvviare = new Set(righe.filter((r) => r.status === 'ricevuto').map((r) => r.ticket_id)).size;
+  const badge = document.getElementById('badge-comande');
+  badge.textContent = daAvviare;
+  badge.classList.toggle('nascosto', daAvviare === 0);
+
+  if (ticketVisti) {
+    const nuovi = [...ticket.values()].filter((r) => !ticketVisti.has(r.ticket_id));
+    nuovi.forEach((r) => toast(`Nuova comanda: Tavolo ${r.tavolo} · ${r.reparto}`, 'avviso'));
+    const appenaPronti = pronti.filter((r) => !prontiVisti.has(r.id));
+    appenaPronti.forEach((r) => toast(`Pronto: ${r.quantity}× ${r.product_name} (Tavolo ${r.tavolo})`, 'ok'));
+    if (nuovi.length) suona(SUONO_COMANDA);
+    else if (appenaPronti.length) suona(SUONO_PRONTO);
+    if ((nuovi.length || appenaPronti.length) && schedaAttiva === 'comande') disegna();
+  }
+  ticketVisti = new Set(ticket.keys());
+  prontiVisti = new Set(pronti.map((r) => r.id));
+}
+setInterval(controllaNovita, 8000);
+
+// ------------------------------------------------------------
+// SCORCIATOIE DA TASTIERA
+//   1-7 = schede · M = mappa tavoli · S = suoni · T = tema · ? = aiuto · Esc = chiudi finestra
+// (non funzionano mentre si scrive in un campo)
+// ------------------------------------------------------------
+const SCHEDE_TASTI = ['tavoli', 'comande', 'stampanti', 'prodotti', 'fiscale', 'riepilogo', 'storico'];
+function mostraAiutoTastiera() {
+  const nomi = [...document.querySelectorAll('[data-scheda]')].map((b) => b.textContent.replace(/\d+$/, '').trim());
+  apriModale(`<h2>⌨️ Scorciatoie da tastiera</h2>
+    <table><tbody>
+      ${nomi.map((n, i) => `<tr><td><kbd>${i + 1}</kbd></td><td>${esc(n)}</td></tr>`).join('')}
+      <tr><td><kbd>M</kbd></td><td>🗺️ Torna alla mappa dei tavoli</td></tr>
+      <tr><td><kbd>S</kbd></td><td>🔔 Suoni degli avvisi sì/no</td></tr>
+      <tr><td><kbd>T</kbd></td><td>🌓 Tema chiaro/scuro</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Questo aiuto</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Chiude la finestra aperta</td></tr>
+    </tbody></table>
+    <p class="tenue piccolo">Le scorciatoie non funzionano mentre stai scrivendo in un campo.</p>
+    <p><button class="secondario" data-chiudi>Chiudi</button></p>`);
+}
+document.getElementById('btn-aiuto').addEventListener('click', mostraAiutoTastiera);
+
+document.addEventListener('keydown', (e) => {
+  const modaleAperta = !document.getElementById('modale').classList.contains('nascosto');
+  if (e.key === 'Escape' && modaleAperta) { chiudiModale(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (document.getElementById('sezione-app').classList.contains('nascosto')) return;
+  if (document.querySelector('.conferma-sfondo') || modaleAperta) return;
+  const tasto = e.key.toLowerCase();
+  if (/^[1-7]$/.test(tasto)) vaiAScheda(SCHEDE_TASTI[Number(tasto) - 1]);
+  else if (tasto === 'm') vaiAScheda('tavoli');
+  else if (tasto === 's') cambiaSuoni();
+  else if (tasto === 't') document.getElementById('btn-tema').click();
+  else if (e.key === '?') mostraAiutoTastiera();
+  else return;
+  e.preventDefault();
+});
 
 // ------------------------------------------------------------
 // AVVIO + aggiornamento automatico

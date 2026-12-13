@@ -154,3 +154,36 @@ INSERT INTO product_translations (product_id, lang, name, description) VALUES
 (29, 'en', 'Artisanal Sage & Lemon Soda', 'Italian lemon juice, fresh sage infusion, agave syrup, sparkling water.'),
 (30, 'it', 'Caffè Espresso Biologico', 'Miscela 100% Arabica da agricoltura biologica.'),
 (30, 'en', 'Organic Espresso Coffee', '100% Arabica organic blend.');
+
+-- Immagini dei piatti: illustrazioni originali del progetto (public/img/piatti).
+-- Si possono sostituire con foto vere dalla cassa (Menù → Modifica → Immagine).
+UPDATE products SET image = 'img/piatti/marinara.svg' WHERE id = 1;
+UPDATE products SET image = 'img/piatti/margherita.svg' WHERE id = 2;
+UPDATE products SET image = 'img/piatti/orto.svg' WHERE id = 3;
+UPDATE products SET image = 'img/piatti/carbonara.svg' WHERE id = 4;
+UPDATE products SET image = 'img/piatti/bosco.svg' WHERE id = 5;
+UPDATE products SET image = 'img/piatti/parmigiana.svg' WHERE id = 6;
+UPDATE products SET image = 'img/piatti/diavola.svg' WHERE id = 7;
+UPDATE products SET image = 'img/piatti/zucca.svg' WHERE id = 8;
+UPDATE products SET image = 'img/piatti/friarielli.svg' WHERE id = 9;
+UPDATE products SET image = 'img/piatti/focaccia.svg' WHERE id = 10;
+UPDATE products SET image = 'img/piatti/bruschetta.svg' WHERE id = 11;
+UPDATE products SET image = 'img/piatti/tagliere.svg' WHERE id = 12;
+UPDATE products SET image = 'img/piatti/tagliatelle.svg' WHERE id = 13;
+UPDATE products SET image = 'img/piatti/spaghettoni.svg' WHERE id = 14;
+UPDATE products SET image = 'img/piatti/risotto.svg' WHERE id = 15;
+UPDATE products SET image = 'img/piatti/lasagna.svg' WHERE id = 16;
+UPDATE products SET image = 'img/piatti/melanzana.svg' WHERE id = 17;
+UPDATE products SET image = 'img/piatti/polpette.svg' WHERE id = 18;
+UPDATE products SET image = 'img/piatti/tiramisu.svg' WHERE id = 19;
+UPDATE products SET image = 'img/piatti/pannacotta.svg' WHERE id = 20;
+UPDATE products SET image = 'img/piatti/acqua_naturale.svg' WHERE id = 21;
+UPDATE products SET image = 'img/piatti/acqua_frizzante.svg' WHERE id = 22;
+UPDATE products SET image = 'img/piatti/birra_chiara.svg' WHERE id = 23;
+UPDATE products SET image = 'img/piatti/birra_ambrata.svg' WHERE id = 24;
+UPDATE products SET image = 'img/piatti/vino_rosso.svg' WHERE id = 25;
+UPDATE products SET image = 'img/piatti/vino_bianco.svg' WHERE id = 26;
+UPDATE products SET image = 'img/piatti/spritz.svg' WHERE id = 27;
+UPDATE products SET image = 'img/piatti/estratto.svg' WHERE id = 28;
+UPDATE products SET image = 'img/piatti/limonata.svg' WHERE id = 29;
+UPDATE products SET image = 'img/piatti/espresso.svg' WHERE id = 30;

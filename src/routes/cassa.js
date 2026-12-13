@@ -3,6 +3,8 @@
 // Tutte le rotte iniziano con /api/cassa
 // ---------------------------------------------------------------
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const QRCode = require('qrcode');
 const db = require('../db');
@@ -307,7 +309,7 @@ const MAX_PRODOTTI_PER_REPARTO = 10;
 
 router.get('/prodotti', gestisci(async (req, res) => {
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order, p.gluten_free, p.spicy, p.allergens,
+    `SELECT p.id, p.department_id, p.price, p.available, p.sort_order, p.gluten_free, p.spicy, p.allergens, p.image,
             it.name AS name_it, it.description AS description_it,
             en.name AS name_en, en.description AS description_en
        FROM products p
@@ -315,8 +317,18 @@ router.get('/prodotti', gestisci(async (req, res) => {
        LEFT JOIN product_translations en ON en.product_id = p.id AND en.lang = 'en'
       ORDER BY p.department_id, p.sort_order, p.id`);
   const reparti = await db.query('SELECT id, name_it FROM departments ORDER BY id');
-  res.json({ prodotti, reparti, max: MAX_PRODOTTI_PER_REPARTO, allergeni: ALLERGENI });
+  res.json({ prodotti, reparti, max: MAX_PRODOTTI_PER_REPARTO, allergeni: ALLERGENI, immagini: elencoImmagini() });
 }));
+
+// Immagini disponibili per i piatti: tutti i file in public/img/piatti
+// (per usare una foto vera basta copiarla in quella cartella)
+const CARTELLA_PIATTI = path.join(__dirname, '..', '..', 'public', 'img', 'piatti');
+const FILE_IMMAGINE = /^[\w-]+\.(svg|png|jpe?g|webp)$/i;
+function elencoImmagini() {
+  try {
+    return fs.readdirSync(CARTELLA_PIATTI).filter((f) => FILE_IMMAGINE.test(f)).sort().map((f) => 'img/piatti/' + f);
+  } catch { return []; }
+}
 
 function leggiProdotto(body) {
   const p = {
@@ -328,8 +340,10 @@ function leggiProdotto(body) {
     name_it: String(body.name_it || '').trim(),
     name_en: String(body.name_en || '').trim(),
     description_it: String(body.description_it || '').trim(),
-    description_en: String(body.description_en || '').trim()
+    description_en: String(body.description_en || '').trim(),
+    image: String(body.image || '')
   };
+  if (p.image && !elencoImmagini().includes(p.image)) throw new ErroreApp(400, 'Immagine non trovata nella cartella public/img/piatti');
   // Allergeni: teniamo solo quelli dell'elenco ufficiale
   const scelti = Array.isArray(body.allergens) ? body.allergens : String(body.allergens || '').split(',');
   p.allergens = ALLERGENI.filter((a) => scelti.includes(a)).join(',');
@@ -356,8 +370,8 @@ router.post('/prodotti', gestisci(async (req, res) => {
     const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
     if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     const [ris] = await conn.query(
-      'INSERT INTO products (department_id, price, available, sort_order, gluten_free, spicy, allergens) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [p.department_id, p.price, p.available, n + 1, p.gluten_free, p.spicy, p.allergens]);
+      'INSERT INTO products (department_id, price, available, sort_order, gluten_free, spicy, allergens, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [p.department_id, p.price, p.available, n + 1, p.gluten_free, p.spicy, p.allergens, p.image]);
     await salvaTraduzioni(conn, ris.insertId, p);
   });
   res.status(201).json({ ok: true });
@@ -372,8 +386,8 @@ router.put('/prodotti/:id', gestisci(async (req, res) => {
       const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM products WHERE department_id = ?', [p.department_id]);
       if (n >= MAX_PRODOTTI_PER_REPARTO) throw new ErroreApp(400, `Massimo ${MAX_PRODOTTI_PER_REPARTO} prodotti per reparto`);
     }
-    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ?, gluten_free = ?, spicy = ?, allergens = ? WHERE id = ?',
-      [p.department_id, p.price, p.available, p.gluten_free, p.spicy, p.allergens, vecchio.id]);
+    await conn.query('UPDATE products SET department_id = ?, price = ?, available = ?, gluten_free = ?, spicy = ?, allergens = ?, image = ? WHERE id = ?',
+      [p.department_id, p.price, p.available, p.gluten_free, p.spicy, p.allergens, p.image, vecchio.id]);
     await salvaTraduzioni(conn, vecchio.id, p);
   });
   res.json({ ok: true });
