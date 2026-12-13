@@ -18,7 +18,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 2. [Tecnologie usate](#2-tecnologie-usate)
 3. [Struttura delle cartelle](#3-struttura-delle-cartelle)
 4. [Installazione passo passo](#4-installazione-passo-passo)
-5. [Prova guidata](#5-prova-guidata)
+5. [Prova guidata](#5-prova-guidata) (con il [percorso demo di 5 minuti](#percorso-demo-di-5-minuti-per-la-presentazione))
 6. [Cosa è simulato](#6-cosa-è-simulato)
 7. [Database](#7-database)
 8. [Scelte fatte e differenze dalle specifiche](#8-scelte-fatte-e-differenze-dalle-specifiche)
@@ -114,6 +114,8 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 |---|
 | ![](docs/screenshot/29-info-allergeni.png) |
 
+Gli screenshot 01, 02, 04, 08, 09, 10, 12 e dal 28 in poi mostrano la grafica attuale; gli altri sono di versioni precedenti (le funzioni sono le stesse, cambiano solo icone e pulsanti).
+
 **Nuove funzioni per cassa e clienti**
 
 | Andamento degli incassi (dati di prova) | Valutazioni in Oggi |
@@ -160,6 +162,7 @@ esame-vibecoding/
 │   ├── seed.sql              ← dati di esempio (10 tavoli, 3 reparti, menù)
 │   ├── init-db.js            ← ricrea il database da zero (npm run db:init)
 │   ├── backup.js             ← copia di sicurezza del database (npm run backup)
+│   ├── demo.js               ← dati di prova degli ultimi 30 giorni (npm run demo)
 │   └── linfa.db              ← il database SQLite (si crea da solo al primo avvio)
 ├── src/                      ← codice del server
 │   ├── db.js                 ← collegamento al database SQLite
@@ -177,7 +180,7 @@ esame-vibecoding/
 │   ├── cassa/index.html      ← gestionale
 │   ├── css/style.css         ← stile comune + tema chiaro/scuro
 │   ├── js/                   ← comune.js, traduzioni.js, cliente.js, cassa.js
-│   └── img/logo-linfa.jpeg   ← logo
+│   └── img/                  ← logo, foto dei piatti (piatti/) e icone (icone.svg)
 └── docs/
     ├── specifiche_v2.md      ← specifiche v2
     ├── specifiche_v3.md      ← specifiche aggiornate (v3)
@@ -237,6 +240,13 @@ Ci sono due clienti così puoi provare il conto alla genovese (apri il secondo i
 
 Per fermare il server premi `Ctrl + C` nel Prompt dei comandi.
 
+### Dati di prova per la presentazione
+
+```bash
+npm run demo
+```
+Aggiunge le serate degli **ultimi 30 giorni** (dati inventati, oggi escluso): tavoli chiusi, ordini, conti, pagamenti e valutazioni. Così il grafico degli incassi, lo Storico e la scheda Oggi dei giorni passati non sono vuoti. Si può lanciare anche con il sito acceso; per tornare a un database pulito usa `npm run db:init`.
+
 ### 4.5 Copia di sicurezza (backup)
 
 ```bash
@@ -258,6 +268,24 @@ npm run db:init
 ---
 
 ## 5. Prova guidata
+
+### Percorso demo di 5 minuti (per la presentazione)
+
+Prima: `npm run db:init`, poi `npm run demo` e `npm start`. Apri la **cassa** in una finestra normale e il **sito clienti** in una finestra in incognito, una accanto all'altra (o il sito clienti sul telefono).
+
+| Minuto | Cosa mostrare | Dove |
+|---|---|---|
+| 0:00 | **Oggi**: grafico degli incassi con il confronto con la settimana prima; passa il mouse su una barra | Cassa → Oggi |
+| 0:45 | **Apri un tavolo**: compaiono QR e codice. Il cliente entra con il codice e vede il menù con foto, ricerca e filtro allergeni | Cassa → Tavoli · Cliente |
+| 1:45 | Il cliente **ordina** una pizza, un primo e una bevanda. In cassa arriva l'avviso con suono e la comanda è divisa per reparto | Cliente · Cassa → Comande |
+| 2:30 | **Avvia** e porta a "Consegnato" un piatto; il cliente vede lo stato cambiare, lo **valuta** con le stelle e preme **Chiedi il conto** | Cassa → Comande · Cliente → Mio riepilogo |
+| 3:15 | In cassa il tavolo **lampeggia**: premi "Fatto", crea il conto **alla romana** e paga una quota con la carta (terminale simulato: *approvato*) e il resto in contanti | Cassa → Tavoli |
+| 4:15 | **Chiudi il conto**: documento commerciale simulato, il tavolo torna libero. Mostra lo **Storico** con i filtri e l'esportazione CSV | Cassa → Storico |
+| 4:45 | Per finire: **tema scuro** (tasto `T`), inglese sul sito clienti e il codice in `src/` e `database/schema.sql` | — |
+
+Frasi utili: "il prezzo arriva sempre dal database, mai dal browser"; "i soldi sono calcolati in centesimi interi"; "stampanti, POS, registratore telematico ed email sono simulati e lo dico chiaramente nell'interfaccia".
+
+### Tutte le funzioni, passo per passo
 
 Per fare la parte del cliente e della cassa insieme usa **due browser diversi** (oppure una finestra normale e una in *navigazione anonima*): così i due login non si mescolano.
 
@@ -358,6 +386,9 @@ Un progetto scolastico deve girare su un normale computer, quindi alcune parti s
 | Informativa privacy validata dal consulente | Testo di esempio | Il testo definitivo va scritto con il consulente (par. 10, step 1.4). |
 
 ### 8.3 Altre scelte
+
+- **Grafica**: le azioni hanno una gerarchia (un solo pulsante pieno verde per l'azione principale, pulsanti "tonali" chiari per le altre, rosso solo per annullare o eliminare). Le schede sono un "controllo segmentato" e i colori di stato (verde ok, ocra attenzione, rosso errore) sono sempre accompagnati da un'icona e da un testo. Sul telefono l'intestazione mostra solo icone (con il nome per i lettori di schermo) e le schede del tavolo stanno tutte sullo schermo.
+- **Icone**: set **[Lucide](https://lucide.dev)** (licenza ISC, uso libero). I disegni SVG sono scritti una volta all'inizio delle pagine HTML (e raccolti anche in `public/img/icone.svg`) e si richiamano con la funzione `icona('nome')` in `public/js/comune.js`. Prendono il colore del testo, quindi funzionano con il tema chiaro e scuro.
 
 - **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Le bevande usano **illustrazioni originali** disegnate per il progetto (SVG). Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
 - **Suoni**: sono generati dal browser (Web Audio API), senza file audio. Alcuni browser li fanno partire solo dopo il primo clic sulla pagina (per esempio dopo il login).

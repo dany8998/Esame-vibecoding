@@ -38,6 +38,7 @@ function traduciPagina() {
   document.documentElement.lang = lingua;
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   document.getElementById('lingua').value = lingua;
 }
 
@@ -126,7 +127,7 @@ document.getElementById('form-recupero').addEventListener('submit', async (e) =>
     const r = await api('/api/cliente/password-dimenticata', 'POST', { email: document.getElementById('recupero-email').value });
     const box = document.getElementById('email-simulata');
     // Nessuna email parte davvero: mostriamo qui il link che arriverebbe nella casella di posta
-    box.innerHTML = `<strong>📧 ${t('email_simulata')}</strong><br>` + (r.link
+    box.innerHTML = `<strong>${icona('mail')} ${t('email_simulata')}</strong><br>` + (r.link
       ? `<span class="piccolo">${t('email_simulata_testo')}</span><br><a href="${esc(r.link)}" class="link-reset">${t('apri_link')} →</a>`
       : `<span class="piccolo">${t('email_simulata_nessuna')}</span>`);
     box.classList.remove('nascosto');
@@ -197,7 +198,7 @@ async function caricaProfilo() {
   document.getElementById('prof-email').value = dati.cliente.email;
   document.getElementById('prof-dal').textContent = `${t('cliente_dal')} ${dataBreve(dati.cliente.created_at)}`;
   const box = document.getElementById('prof-visite');
-  if (!dati.visite.length) { box.innerHTML = `<h3>${t('mie_visite')}</h3>` + htmlVuoto('🍽️', t('nessuna_visita')); return; }
+  if (!dati.visite.length) { box.innerHTML = `<h3>${t('mie_visite')}</h3>` + htmlVuoto(`${icona('utensils')}`, t('nessuna_visita')); return; }
   box.innerHTML = `<h3>${t('mie_visite')}</h3><table><thead><tr><th>${t('data')}</th><th>${t('tavolo')}</th>
       <th class="num">${t('piatti')}</th><th class="num">${t('speso')}</th></tr></thead><tbody>
     ${dati.visite.map((v) => `<tr><td>${dataBreve(v.opened_at)}${v.status !== 'chiusa' ? ` <span class="caratteristica">${t('in_corso')}</span>` : ''}</td>
@@ -276,13 +277,13 @@ async function caricaTavolo() {
   // abilitato il cliente vede un messaggio di attesa e il pulsante "Aggiungi" è disattivato
   if (tavolo.status !== 'aperta') {
     box.className = 'avviso info';
-    box.textContent = '💳 ' + t('in_pagamento');
+    box.innerHTML = `${icona('credit-card')} ` + t('in_pagamento');
   } else if (tavolo.orders_enabled) {
     box.className = 'avviso ok';
-    box.textContent = '🟢 ' + t('ordini_aperti');
+    box.innerHTML = `${icona('circle-dot')} ` + t('ordini_aperti');
   } else {
     box.className = 'avviso attesa';
-    box.innerHTML = `<strong>⏳ ${t('ordini_chiusi')}</strong><br><span class="piccolo">${t('attesa_testo')}</span>`;
+    box.innerHTML = `<strong>${icona('hourglass')} ${t('ordini_chiusi')}</strong><br><span class="piccolo">${t('attesa_testo')}</span>`;
   }
 
   await aggiornaRichieste();
@@ -301,8 +302,8 @@ async function aggiornaRichieste() {
     const inviata = aperte.some((r) => r.kind === tipo);
     btn.disabled = inviata;
     btn.innerHTML = inviata
-      ? `✓ ${t('richiesta_inviata')}`
-      : (tipo === 'conto' ? `💳 ${t('chiedi_conto')}` : `🙋 ${t('chiama_cameriere')}`);
+      ? `${icona('check')} ${t('richiesta_inviata')}`
+      : (tipo === 'conto' ? `${icona('credit-card')} ${t('chiedi_conto')}` : `${icona('hand')} ${t('chiama_cameriere')}`);
   });
 }
 document.querySelectorAll('[data-richiesta]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -331,7 +332,7 @@ document.querySelectorAll('[data-scheda]').forEach((btn) => {
 });
 
 // ---- MENÙ ----
-const ICONE_REPARTO = { pizzeria: '🍕', ristorante: '🍝', bar: '🍹' };
+const ICONE_REPARTO = { pizzeria: `${icona('pizza')}`, ristorante: `${icona('soup')}`, bar: `${icona('wine')}` };
 
 async function mostraMenu() {
   menu = await api('/api/cliente/menu?lang=' + lingua);
@@ -354,17 +355,17 @@ async function mostraMenu() {
 
 function htmlControlliMenu() {
   // Pulsanti filtro: tutti / senza glutine / piccanti
-  const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', '🌾 ' + t('senza_glutine')], ['piccante', '🌶️ ' + t('piccante')]];
+  const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', `${icona('wheat')} ` + t('senza_glutine')], ['piccante', `${icona('flame-kindling')} ` + t('piccante')]];
   // Informativa sugli allergeni (Reg. UE 1169/2011), apribile sopra il menù
   return `<details class="info-allergeni carta">
-      <summary>⚠️ ${t('allergeni_titolo')}</summary>
+      <summary>${icona('triangle-alert')} ${t('allergeni_titolo')}</summary>
       <p>${t('allergeni_intro')}</p>
-      <ul><li>🌱 ${t('allergeni_vegano')}</li><li>📋 ${t('allergeni_elenco')}</li>
-        <li>🏭 ${t('allergeni_tracce')}</li><li>🌾 ${t('allergeni_glutine')}</li></ul>
-      <p><strong>🙋 ${t('allergeni_chiedi')}</strong></p>
+      <ul><li>${icona('sprout')} ${t('allergeni_vegano')}</li><li>${icona('clipboard-list')} ${t('allergeni_elenco')}</li>
+        <li>${icona('factory')} ${t('allergeni_tracce')}</li><li>${icona('wheat')} ${t('allergeni_glutine')}</li></ul>
+      <p><strong>${icona('hand')} ${t('allergeni_chiedi')}</strong></p>
     </details>
     <div class="carta ricerca-menu">
-      <input type="search" id="cerca-menu" placeholder="🔍 ${t('cerca_piatto')}" aria-label="${t('cerca_piatto')}" value="${esc(cercaMenu)}">
+      <input type="search" id="cerca-menu" placeholder="${t('cerca_piatto')}" aria-label="${t('cerca_piatto')}" value="${esc(cercaMenu)}">
       <div class="schede" aria-label="${t('filtra')}">
         ${filtri.map(([v, n]) => `<button class="piccolo ${filtroMenu === v ? 'attiva' : ''}" data-filtro="${v}" aria-pressed="${filtroMenu === v}">${n}</button>`).join('')}
       </div>
@@ -418,21 +419,21 @@ function disegnaProdotti() {
     html += `<h2>${ICONE_REPARTO[reparto.code] || ''} ${esc(reparto.name)}</h2><div class="griglia">`;
     for (const p of prodotti) {
       const caratteristiche =
-        (p.gluten_free ? `<span class="caratteristica">🌾 ${t('senza_glutine')}</span> ` : '') +
-        (p.spicy ? `<span class="caratteristica">🌶️ ${t('piccante')}</span>` : '');
+        (p.gluten_free ? `<span class="caratteristica">${icona('wheat')} ${t('senza_glutine')}</span> ` : '') +
+        (p.spicy ? `<span class="caratteristica">${icona('flame-kindling')} ${t('piccante')}</span>` : '');
       // Prodotto esaurito: resta visibile ma in grigio e non si può aggiungere
       const esaurito = !p.available;
       html += `
         <article class="carta prodotto ${esaurito ? 'esaurito' : ''}">
           ${esaurito ? `<span class="badge-esaurito">${t('esaurito')}</span>` : ''}
           ${p.image ? `<img class="foto-piatto" src="/${esc(p.image)}" alt="" loading="lazy">`
-            : `<div class="foto-piatto segnaposto" aria-hidden="true">${ICONE_REPARTO[reparto.code] || '🍽️'}</div>`}
+            : `<div class="foto-piatto segnaposto" aria-hidden="true">${ICONE_REPARTO[reparto.code] || `${icona('utensils')}`}</div>`}
           <h3 style="margin:0">${esc(p.name)}</h3>
           ${caratteristiche ? `<div>${caratteristiche}</div>` : ''}
           <div class="descrizione">${esc(p.description)}</div>
           <div class="allergeni">${p.allergens
-            ? `<span class="tenue">⚠️ ${t('contiene')}:</span> ${p.allergens.split(',').map((a) => `<span class="allergene">${t('all_' + a)}</span>`).join(' ')}`
-            : `✓ ${t('nessun_allergene')}`}</div>
+            ? `<span class="tenue">${icona('triangle-alert')} ${t('contiene')}:</span> ${p.allergens.split(',').map((a) => `<span class="allergene">${t('all_' + a)}</span>`).join(' ')}`
+            : `${icona('check')} ${t('nessun_allergene')}`}</div>
           <div class="riga">
             <span class="prezzo">${euro(p.price)}</span>
             <span class="spazio"></span>
@@ -449,7 +450,7 @@ function disegnaProdotti() {
     html = `<p class="riga piccolo tenue" style="margin-top:0.8rem">${mostrati} ${t('piatti_trovati')}
       <button class="link" data-togli-filtri>${t('togli_filtri')}</button></p>` + html;
   }
-  if (!mostrati) html += htmlVuoto('🔍', t('nessun_piatto_filtro'));
+  if (!mostrati) html += htmlVuoto(`${icona('search')}`, t('nessun_piatto_filtro'));
   const lista = document.getElementById('menu-lista');
   lista.innerHTML = html;
   lista.querySelectorAll('[data-aggiungi]').forEach((btn) => {
@@ -497,7 +498,7 @@ function aggiornaCarrello() {
         <span class="spazio"></span><span>${euro(p.price * c.quantity)}</span>
       </div>`;
   });
-  if (carrello.length) html += `<p class="tenue piccolo" style="margin:0.4rem 0 0">⚠️ ${t('nota_allergie')}</p>`;
+  if (carrello.length) html += `<p class="tenue piccolo" style="margin:0.4rem 0 0">${icona('triangle-alert')} ${t('nota_allergie')}</p>`;
   document.getElementById('carrello-righe').innerHTML = html;
   document.getElementById('carrello-riepilogo').textContent = carrello.length ? `${t('totale')}: ${euro(totale)}` : t('carrello_vuoto');
   document.getElementById('btn-invia').disabled = carrello.length === 0;
@@ -539,9 +540,9 @@ function etichettaStato(stato) {
 async function mostraMioOrdine() {
   const dati = await api('/api/cliente/riepilogo?lang=' + lingua);
   const box = document.getElementById('scheda-mio-ordine');
-  if (!dati.righe.length) { box.innerHTML = htmlVuoto('🍽️', t('nessun_ordine'), t('nessun_ordine_aiuto')); return; }
+  if (!dati.righe.length) { box.innerHTML = htmlVuoto(`${icona('utensils')}`, t('nessun_ordine'), t('nessun_ordine_aiuto')); return; }
 
-  let html = `<div class="riga"><h2 style="margin:0">${t('mio_ordine')}</h2><span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div><table><thead><tr>
+  let html = `<div class="riga"><h2 style="margin:0">${t('mio_ordine')}</h2><span class="etichetta-non-fiscale">${icona('receipt')} ${t('non_fiscale')}</span></div><table><thead><tr>
       <th>${t('prodotto')}</th><th>${t('qta')}</th><th class="col-stato">${t('stato')}</th><th class="num">${t('importo')}</th>
     </tr></thead><tbody>`;
   for (const r of dati.righe) {
@@ -552,10 +553,10 @@ async function mostraMioOrdine() {
     const azioni = modificabile
       ? `<button class="piccolo secondario" data-salva="${r.id}">${t('modifica')}</button>
          <button class="piccolo pericolo" data-annulla="${r.id}">${t('annulla')}</button>`
-      : (r.status === 'in_preparazione' || r.status === 'pronto' ? `<span class="tenue piccolo">🔒 ${t('bloccata')}</span>` : '');
+      : (r.status === 'in_preparazione' || r.status === 'pronto' ? `<span class="tenue piccolo">${icona('lock')} ${t('bloccata')}</span>` : '');
     // "Riordina": rimette lo stesso piatto nel carrello (se è ancora disponibile)
     const riordina = r.status !== 'annullato' && r.product_id && r.disponibile && puoOrdinare()
-      ? `<button class="piccolo secondario" data-riordina="${r.product_id}">↻ ${t('riordina')}</button>` : '';
+      ? `<button class="piccolo secondario" data-riordina="${r.product_id}">${icona('rotate-ccw')} ${t('riordina')}</button>` : '';
     // Valutazione da 1 a 5 stelle, solo per i piatti già consegnati
     const stelle = r.status === 'consegnato'
       ? `<div class="stelle" role="group" aria-label="${t('valuta')}"><span class="tenue piccolo">${t('valuta')}</span>
@@ -613,11 +614,11 @@ async function mostraMioOrdine() {
 async function mostraPreconto() {
   const dati = await api('/api/cliente/preconto?lang=' + lingua);
   if (!dati.righe.length) {
-    document.getElementById('scheda-preconto').innerHTML = htmlVuoto('🧾', t('preconto_vuoto'), t('nessun_ordine_aiuto'));
+    document.getElementById('scheda-preconto').innerHTML = htmlVuoto(`${icona('receipt')}`, t('preconto_vuoto'), t('nessun_ordine_aiuto'));
     return;
   }
   let html = `<div class="riga"><h2 style="margin:0">${t('preconto')} · ${t('tavolo')} ${dati.table_number || ''}</h2>
-    <span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div>
+    <span class="etichetta-non-fiscale">${icona('receipt')} ${t('non_fiscale')}</span></div>
     <table><thead><tr><th>${t('qta')}</th><th>${t('prodotto')}</th><th class="num">${t('importo')}</th></tr></thead><tbody>`;
   for (const r of dati.righe) {
     html += `<tr><td>${r.quantita}</td><td>${esc(r.nome)}</td><td class="num">${euro(r.importo)}</td></tr>`;

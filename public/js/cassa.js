@@ -12,14 +12,14 @@ let tavoloCorrente = null;  // numero del tavolo aperto nel dettaglio (per la ba
 
 const NOMI_STATO = { ricevuto: 'Ricevuto', in_preparazione: 'In preparazione', pronto: 'Pronto', consegnato: 'Consegnato', annullato: 'Annullato' };
 const PROSSIMO = { ricevuto: 'in_preparazione', in_preparazione: 'pronto', pronto: 'consegnato' };
-const AZIONE = { ricevuto: '🔥 Avvia', in_preparazione: '✅ Pronto', pronto: '🍽️ Consegnato' };
+const AZIONE = { ricevuto: `${icona('flame')} Avvia`, in_preparazione: `${icona('circle-check')} Pronto`, pronto: `${icona('utensils')} Consegnato` };
 
 function etichettaStato(stato) {
   return `<span class="stato stato-${stato}">${ICONE_STATO[stato]} ${NOMI_STATO[stato]}</span>`;
 }
 
 // Esito della stampa della comanda di una riga (etichetta + icona)
-const ESITO_STAMPA = { in_coda: '⏳ In coda', stampato: '✅ Stampata', errore: '❌ Errore stampa' };
+const ESITO_STAMPA = { in_coda: `${icona('hourglass')} In coda`, stampato: `${icona('circle-check')} Stampata`, errore: `${icona('circle-x')} Errore stampa` };
 function etichettaStampa(esito) {
   return `<span class="esito-stampa">${ESITO_STAMPA[esito] || '—'}</span>`;
 }
@@ -33,38 +33,38 @@ function etichettaStampa(esito) {
 function impostaIndicatore(id, ok, testo, attenzione = false) {
   const el = document.getElementById(id);
   el.className = 'indicatore' + (ok ? (attenzione ? ' attenzione' : '') : ' ko');
-  el.textContent = testo;
+  el.innerHTML = testo; // il testo contiene un'icona SVG (vedi icona() in comune.js)
 }
 
 async function aggiornaBarraStato() {
-  document.getElementById('tavolo-corrente').textContent =
-    schedaAttiva === 'tavoli' && sessioneAperta && tavoloCorrente ? `🪑 Tavolo ${tavoloCorrente}` : '';
+  document.getElementById('tavolo-corrente').innerHTML =
+    schedaAttiva === 'tavoli' && sessioneAperta && tavoloCorrente ? `${icona('armchair')} Tavolo ${tavoloCorrente}` : '';
   document.getElementById('btn-mappa').classList.toggle('nascosto', schedaAttiva === 'tavoli' && !sessioneAperta);
   let st;
   try {
     st = await api('/api/cassa/stato');
   } catch (err) {
     if (err.status === 401) return;
-    impostaIndicatore('ind-rete', false, '🌐 Rete: server non raggiungibile');
+    impostaIndicatore('ind-rete', false, `${icona('globe')} Rete: server non raggiungibile`);
     return;
   }
-  impostaIndicatore('ind-rete', navigator.onLine, navigator.onLine ? '🌐 Rete OK' : '🌐 Rete assente');
+  impostaIndicatore('ind-rete', navigator.onLine, navigator.onLine ? `${icona('globe')} Rete OK` : `${icona('globe')} Rete assente`);
   const offline = st.stampanti.filter((p) => !p.online).map((p) => p.reparto);
   const errori = st.errori.length;
   impostaIndicatore('ind-stampanti', !offline.length && !errori,
-    offline.length ? `🖨️ Offline: ${offline.join(', ')}` : errori ? `🖨️ ${errori} errori di stampa` : `🖨️ Stampanti OK${st.in_coda ? ` · ${st.in_coda} in coda` : ''}`,
+    offline.length ? `${icona('printer')} Offline: ${offline.join(', ')}` : errori ? `${icona('printer')} ${errori} errori di stampa` : `${icona('printer')} Stampanti OK${st.in_coda ? ` · ${st.in_coda} in coda` : ''}`,
     st.in_coda > 0);
-  impostaIndicatore('ind-rt', st.rt_online, st.rt_online ? '🧮 RT online' : '🧮 RT offline');
+  impostaIndicatore('ind-rt', st.rt_online, st.rt_online ? `${icona('calculator')} RT online` : `${icona('calculator')} RT offline`);
 
   const box = document.getElementById('avviso-stampa');
   box.classList.toggle('nascosto', errori === 0);
   if (errori) {
-    box.innerHTML = `<strong>❌ Errore di stampa:</strong> ${st.errori.map((e) =>
+    box.innerHTML = `<strong>${icona('circle-x')} Errore di stampa:</strong> ${st.errori.map((e) =>
       `${esc(e.reparto)} (${e.kind} #${e.ticket_id})`).join(', ')} non ${errori === 1 ? 'è stato stampato' : 'sono stati stampati'}.
       Controlla che la stampante sia accesa, poi:
       <span class="riga" style="margin-top:0.4rem">
-        <button class="piccolo" id="btn-ristampa-errori">🔁 Ristampa</button>
-        <button class="piccolo secondario" id="btn-verifica-coda">🔎 Verifica coda</button></span>`;
+        <button class="piccolo" id="btn-ristampa-errori">${icona('refresh-cw')} Ristampa</button>
+        <button class="piccolo secondario" id="btn-verifica-coda">${icona('search')} Verifica coda</button></span>`;
     document.getElementById('btn-ristampa-errori').onclick = () => prova(async () => {
       for (const e of st.errori) await api(`/api/cassa/stampa/${e.id}/ristampa`, 'POST');
       toast('Ticket rimessi in coda di stampa');
@@ -92,7 +92,7 @@ async function prova(azione) {
   try {
     await azione();
   } catch (err) {
-    toast('⚠️ ' + err.message);
+    toast(err.message, 'errore');
     if (err.status === 401) return avvia();
   }
   disegna();
@@ -163,7 +163,7 @@ function disegna() {
 function htmlRichieste(elenco) {
   if (!elenco) return '';
   return elenco.split(',').map((k) =>
-    `<div class="richiesta-tavolo">${k === 'conto' ? '💳 Chiede il conto' : '🙋 Chiama il cameriere'}</div>`).join('');
+    `<div class="richiesta-tavolo">${k === 'conto' ? `${icona('credit-card')} Chiede il conto` : `${icona('hand')} Chiama il cameriere`}</div>`).join('');
 }
 async function disegnaTavoli() {
   const tavoli = await api('/api/cassa/tavoli');
@@ -171,24 +171,28 @@ async function disegnaTavoli() {
   tavoli.forEach((t) => conta[t.status || 'libero']++);
   // Legenda: colore + icona + testo (lo stato non si capisce solo dal colore)
   let html = `<div class="riga"><h2 style="margin:0">Mappa dei tavoli</h2><span class="spazio"></span>
-    <span class="legenda libero">⚪ Libero (${conta.libero})</span>
-    <span class="legenda aperta">🟢 Occupato (${conta.aperta})</span>
-    <span class="legenda in_pagamento">💳 In pagamento (${conta.in_pagamento})</span></div>
+    <span class="legenda libero">${icona('circle')} Libero (${conta.libero})</span>
+    <span class="legenda aperta">${icona('circle-dot')} Occupato (${conta.aperta})</span>
+    <span class="legenda in_pagamento">${icona('credit-card')} In pagamento (${conta.in_pagamento})</span></div>
     <div class="griglia mappa-tavoli" style="margin-top:1rem">`;
   for (const t of tavoli) {
     const stato = t.status || 'libero';
-    let info = '<div class="etichetta-tavolo">⚪ Libero</div><span class="tenue piccolo">Clicca per aprire</span>';
+    // Tavolo libero: scheda compatta. Tavolo occupato: totale grande e dettagli sotto.
+    let info = `<span class="pill-stato">${icona('circle')} Libero</span><span class="apri-tavolo">+ Apri tavolo</span>`;
     if (t.status) {
       info = `
-        <div class="etichetta-tavolo">${t.status === 'aperta' ? '🟢 Occupato' : '💳 In pagamento'}</div>
-        <div>Codice <strong>${t.code}</strong></div>
-        <div>${t.orders_enabled ? '📲 Ordini abilitati' : '⛔ Ordini bloccati'}</div>
-        <div>👥 ${t.clienti} ${t.clienti === 1 ? "cliente" : "clienti"} · 🧾 ${t.righe_aperte} righe in corso</div>
-        <div><strong>${euro(t.totale)}</strong></div>
+        <span class="pill-stato">${t.status === 'aperta' ? `${icona('circle-dot')} Occupato` : `${icona('credit-card')} In pagamento`}</span>
+        <div class="tavolo-totale">${euro(t.totale)}</div>
+        <div class="tavolo-dettagli">
+          <span title="Codice del tavolo">${icona('smartphone')} ${t.code}</span>
+          <span>${icona('users')} ${t.clienti}</span>
+          <span title="Righe in corso">${icona('receipt')} ${t.righe_aperte}</span>
+        </div>
+        ${t.orders_enabled ? '' : `<div class="tavolo-bloccato">${icona('octagon-x')} Ordini bloccati</div>`}
         ${htmlRichieste(t.richieste)}`;
     }
-    html += `<button class="tavolo ${stato}" data-tavolo="${t.id}" data-sessione="${t.session_id || ''}">
-        <h3>Tavolo ${t.number}</h3><div class="tenue piccolo">${t.seats} posti</div>${info}</button>`;
+    html += `<button class="tavolo ${stato}" data-tavolo="${t.id}" data-numero="${t.number}" data-sessione="${t.session_id || ''}">
+        <div class="tavolo-testa"><h3>Tavolo ${t.number}</h3><span class="tenue piccolo">${t.seats} posti</span></div>${info}</button>`;
   }
   html += '</div>';
   contenuto.innerHTML = html;
@@ -197,7 +201,7 @@ async function disegnaTavoli() {
     if (btn.dataset.sessione) {
       sessioneAperta = Number(btn.dataset.sessione);
     } else {
-      if (!(await conferma({ titolo: `Aprire il tavolo ${btn.querySelector('h3').textContent.replace('Tavolo ', '')}?`,
+      if (!(await conferma({ titolo: `Aprire il tavolo ${btn.dataset.numero}?`,
         testo: 'Verrà creato un codice/QR e le ordinazioni saranno abilitate.', ok: 'Apri tavolo' }))) return;
       const r = await api(`/api/cassa/tavoli/${btn.dataset.tavolo}/apri`, 'POST');
       sessioneAperta = r.session_id;
@@ -220,24 +224,24 @@ async function disegnaDettaglioTavolo() {
 
   let html = `
     <div class="riga"><button class="secondario" id="btn-indietro">← Mappa tavoli</button></div>
-    ${d.richieste.map((q) => `<div class="avviso attesa riga"><strong>${q.kind === 'conto' ? '💳 Il cliente chiede il conto' : '🙋 Il cliente chiama il cameriere'}</strong>
+    ${d.richieste.map((q) => `<div class="avviso attesa riga"><strong>${q.kind === 'conto' ? `${icona('credit-card')} Il cliente chiede il conto` : `${icona('hand')} Il cliente chiama il cameriere`}</strong>
       <span class="piccolo">${esc(q.cliente)} · alle ${esc(q.created_at.slice(11, 16))}</span><span class="spazio"></span>
-      <button class="piccolo" data-richiesta-fatta="${q.id}">✓ Fatto</button></div>`).join('')}
-    ${!s.orders_enabled && s.status === 'aperta' ? '<div class="avviso info">⛔ Ordinazioni <strong>bloccate</strong>: i clienti vedono un avviso di attesa e non possono inviare ordini.</div>' : ''}
+      <button class="piccolo" data-richiesta-fatta="${q.id}">${icona('check')} Fatto</button></div>`).join('')}
+    ${!s.orders_enabled && s.status === 'aperta' ? `<div class="avviso info">${icona('octagon-x')} Ordinazioni <strong>bloccate</strong>: i clienti vedono un avviso di attesa e non possono inviare ordini.</div>` : ''}
     <h2 style="margin-top:1rem">Tavolo ${s.table_number}</h2>
     <div class="griglia" style="grid-template-columns: 1fr 2fr">
       <div class="carta" style="text-align:center">
         <img src="${d.qr}" alt="QR code del tavolo" style="max-width:100%">
         <div>Codice: <strong style="font-size:1.4rem; font-family: monospace">${s.code}</strong></div>
         <div class="piccolo"><a href="${esc(d.link)}" target="_blank">${esc(d.link)}</a></div>
-        <p><button class="piccolo secondario" id="btn-copia-link">📋 Copia link per il cliente</button></p>
+        <p><button class="piccolo secondario" id="btn-copia-link">${icona('clipboard-list')} Copia link per il cliente</button></p>
         <p class="tenue piccolo">Per provare dal computer: incolla il link in una finestra in incognito.</p>
       </div>
       <div class="carta">
         <h3>Stato</h3>
-        <p>${s.status === 'aperta' ? '🟢 Aperto' : '💳 In pagamento'} dalle ${esc(s.opened_at.slice(11, 16))}</p>
+        <p>${s.status === 'aperta' ? `${icona('circle-dot')} Aperto` : `${icona('credit-card')} In pagamento`} dalle ${esc(s.opened_at.slice(11, 16))}</p>
         ${s.status === 'aperta' ? `
-          <p>${s.orders_enabled ? '📲 Ordinazioni <strong>abilitate</strong>' : '⛔ Ordinazioni <strong>bloccate</strong>'}
+          <p>${s.orders_enabled ? `${icona('smartphone')} Ordinazioni <strong>abilitate</strong>` : `${icona('octagon-x')} Ordinazioni <strong>bloccate</strong>`}
           <button class="piccolo secondario" id="btn-ordini">${s.orders_enabled ? 'Blocca ordini' : 'Abilita ordini'}</button></p>` : ''}
         <h3>Clienti al tavolo (${d.clienti.length})</h3>
         <p>${d.clienti.map((c) => esc(`${c.first_name} ${c.last_name}`)).join(', ') || '<span class="tenue">Nessuno ancora</span>'}</p>
@@ -246,22 +250,22 @@ async function disegnaDettaglioTavolo() {
 
     <div class="carta">
       <div class="riga"><h3 style="margin:0">Righe ordinate</h3><span class="spazio"></span>
-        <span class="tenue piccolo">✏️ modificabili solo in stato Ricevuto · 🔒 bloccate dalla preparazione in poi</span></div>
-      ${d.righe.length === 0 ? htmlVuoto('🍽️', 'Nessun ordine ancora', 'Quando i clienti ordinano dal telefono, le righe compaiono qui da sole.') : `
+        <span class="tenue piccolo">${icona('pencil')} modificabili solo in stato Ricevuto · ${icona('lock')} bloccate dalla preparazione in poi</span></div>
+      ${d.righe.length === 0 ? htmlVuoto(`${icona('utensils')}`, 'Nessun ordine ancora', 'Quando i clienti ordinano dal telefono, le righe compaiono qui da sole.') : `
       <table><thead><tr>${pagaRighe ? '<th>Paga</th>' : ''}<th>Cliente</th><th>Prodotto</th><th>Reparto</th><th>Q.tà</th><th>Inviata</th><th>Stampa</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>
       ${d.righe.map((r) => `<tr class="${modificabile(r) || r.status === 'annullato' ? '' : 'riga-bloccata'}">
-          ${pagaRighe ? `<td>${r.status === 'annullato' ? '' : r.pagata ? '<span class="piccolo">✅ Pagata</span>'
+          ${pagaRighe ? `<td>${r.status === 'annullato' ? '' : r.pagata ? `<span class="piccolo">${icona('circle-check')} Pagata</span>`
             : `<input type="checkbox" data-pagariga="${r.id}" data-importo="${r.unit_price * r.quantity}" aria-label="Paga ${esc(r.product_name)}">`}</td>` : ''}
           <td>${esc(nomi.get(r.customer_id) || '#' + r.customer_id)}</td>
-          <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">📝 ${esc(r.note)}</small>` : ''}</td>
+          <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">${icona('sticky-note')} ${esc(r.note)}</small>` : ''}</td>
           <td>${esc(r.reparto)}</td><td>${r.quantity}</td>
           <td class="piccolo">${esc(r.created_at.slice(11, 16))}</td><td>${etichettaStampa(r.esito_stampa)}</td>
           <td>${etichettaStato(r.status)}</td>
           <td class="num">${r.status === 'annullato' ? '-' : euro(r.unit_price * r.quantity)}</td>
-          <td><button class="piccolo secondario" data-storico="${r.id}" title="Storico degli stati">🕘</button>
-            ${modificabile(r) ? `<button class="piccolo secondario" data-modifica="${r.id}">✏️ Modifica</button>
+          <td><button class="piccolo secondario" data-storico="${r.id}" title="Storico degli stati">${icona('history')}</button>
+            ${modificabile(r) ? `<button class="piccolo secondario" data-modifica="${r.id}">${icona('pencil')} Modifica</button>
               <button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>`
-              : (r.status === 'annullato' ? '' : '<span title="Riga bloccata: già in preparazione">🔒</span>')}</td>
+              : (r.status === 'annullato' ? '' : `<span title="Riga bloccata: già in preparazione">${icona('lock')}</span>`)}</td>
         </tr>`).join('')}
       </tbody><tfoot><tr>${pagaRighe ? '<th></th>' : ''}<th colspan="7">Pre-conto (riepilogo non fiscale)</th><th class="num">${euro(d.totale)}</th><th></th></tr></tfoot></table>`}
     </div>
@@ -292,7 +296,7 @@ async function disegnaDettaglioTavolo() {
   // Modifica / annullo controllato: conferma + motivo breve (finisce nel registro attività)
   contenuto.querySelectorAll('[data-modifica]').forEach((b) => b.onclick = () => {
     const r = d.righe.find((x) => x.id === Number(b.dataset.modifica));
-    apriModale(`<h2>✏️ Modifica riga</h2><p><strong>${esc(r.product_name)}</strong> · ${esc(nomi.get(r.customer_id) || '')}</p>
+    apriModale(`<h2>${icona('pencil')} Modifica riga</h2><p><strong>${esc(r.product_name)}</strong> · ${esc(nomi.get(r.customer_id) || '')}</p>
       <form id="form-modifica-riga">
         <label for="mr-qta">Quantità</label><input id="mr-qta" type="number" min="1" max="20" value="${r.quantity}" required>
         <label for="mr-nota">Nota per il reparto</label><input id="mr-nota" maxlength="200" value="${esc(r.note || '')}">
@@ -348,7 +352,7 @@ function htmlCreaConto(d) {
   const inCorso = d.righe.filter((r) => ['ricevuto', 'in_preparazione', 'pronto'].includes(r.status)).length;
   return `
     <h3>Conto</h3>
-    ${inCorso ? `<div class="avviso info">ℹ️ Ci sono ancora ${inCorso} righe non consegnate.</div>` : ''}
+    ${inCorso ? `<div class="avviso info">${icona('info')} Ci sono ancora ${inCorso} righe non consegnate.</div>` : ''}
     <p class="tenue">Creando il conto il tavolo passa "in pagamento": i clienti non potranno più ordinare né modificare.</p>
     <div class="riga">
       <label style="margin:0"><input type="radio" name="modo" value="unico" checked> Unico</label>
@@ -394,7 +398,7 @@ function htmlConto(c) {
       <div><div class="tenue piccolo">Totale conto</div><div class="valore">${euro(c.total)}</div></div>
       <div><div class="tenue piccolo">Già pagato</div><div class="valore">${euro(giaPagato)}</div></div>
       <div class="${c.residuo > 0 ? 'residuo-aperto' : ''}"><div class="tenue piccolo">Saldo residuo</div>
-        <div class="valore">${c.residuo > 0 ? '⚠️ ' + euro(c.residuo) : '✅ ' + euro(0)}</div></div>
+        <div class="valore">${c.residuo > 0 ? `${icona('triangle-alert')} ` + euro(c.residuo) : `${icona('circle-check')} ` + euro(0)}</div></div>
     </div>
 
     <table style="margin-top:0.8rem"><thead><tr><th></th><th>${c.mode === 'genovese' ? 'Partecipante' : 'Quota'}</th><th class="num">${c.mode === 'genovese' ? 'Subtotale' : 'Importo'}</th><th class="num">Pagato</th><th class="num">In attesa</th><th class="num">Residuo</th></tr></thead><tbody>
@@ -402,14 +406,14 @@ function htmlConto(c) {
         <td><input type="checkbox" data-quota="${q.id}" data-residuo="${q.residuo - q.in_attesa}" ${q.residuo - q.in_attesa > 0 ? '' : 'disabled'} aria-label="Seleziona ${esc(q.label)}"></td>
         <td>${esc(q.label)}</td><td class="num">${euro(q.amount)}</td><td class="num">${euro(q.pagato)}</td>
         <td class="num">${q.in_attesa ? euro(q.in_attesa) : '-'}</td>
-        <td class="num"><strong>${q.residuo === 0 ? '✅ 0,00' : euro(q.residuo)}</strong></td></tr>`).join('')}
+        <td class="num"><strong>${q.residuo === 0 ? `${icona('circle-check')} 0,00` : euro(q.residuo)}</strong></td></tr>`).join('')}
     </tbody><tfoot><tr><th></th><th colspan="4">Residuo totale</th><th class="num">${euro(c.residuo)}</th></tr></tfoot></table>
 
     <h3 style="margin-top:1rem">Nuovo pagamento</h3>
     <div class="riga">
       <div><label for="metodo">Metodo</label>
-        <select id="metodo"><option value="contanti">💶 Contanti</option><option value="debito">💳 Carta di debito</option>
-        <option value="credito">💳 Carta di credito</option><option value="satispay">📱 Satispay</option></select></div>
+        <select id="metodo"><option value="contanti">Contanti</option><option value="debito">Carta di debito</option>
+        <option value="credito">Carta di credito</option><option value="satispay">Satispay</option></select></div>
       <div><label for="importo">Importo €</label><input id="importo" type="number" step="0.01" min="0.01" style="width:9rem"></div>
       <div id="box-contanti"><label for="ricevuti">Contanti ricevuti €</label><input id="ricevuti" type="number" step="0.01" min="0" style="width:9rem"></div>
       <div><label>&nbsp;</label><button id="btn-paga">Registra pagamento</button></div>
@@ -422,10 +426,10 @@ function htmlConto(c) {
 
     ${inAttesa.map((p) => `
       <div class="avviso info">
-        <strong>📟 Terminale simulato</strong> · ${esc(p.metodo)} ${euro(p.amount)} in attesa di esito…
+        <strong>${icona('monitor-smartphone')} Terminale simulato</strong> · ${esc(p.metodo)} ${euro(p.amount)} in attesa di esito…
         <div class="riga" style="margin-top:0.4rem">
-          <button class="piccolo" data-esito="approvato" data-pagamento="${p.id}">✅ Simula esito: approvato</button>
-          <button class="piccolo pericolo" data-esito="rifiutato" data-pagamento="${p.id}">❌ Simula esito: rifiutato</button>
+          <button class="piccolo" data-esito="approvato" data-pagamento="${p.id}">${icona('circle-check')} Simula esito: approvato</button>
+          <button class="piccolo pericolo" data-esito="rifiutato" data-pagamento="${p.id}">${icona('circle-x')} Simula esito: rifiutato</button>
         </div>
       </div>`).join('')}
 
@@ -434,12 +438,12 @@ function htmlConto(c) {
       <table><thead><tr><th>#</th><th>Ora</th><th>Metodo</th><th>Quote</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
       ${c.pagamenti.map((p) => `<tr><td>${p.id}</td><td>${esc(p.created_at.slice(11, 16))}</td><td>${esc(p.metodo)}</td>
         <td class="piccolo">${esc(p.quote || '')}</td>
-        <td>${{ approvato: '✅ Approvato', rifiutato: '❌ Rifiutato', in_attesa: '⏳ In attesa' }[p.status]}</td>
+        <td>${{ approvato: `${icona('circle-check')} Approvato`, rifiutato: `${icona('circle-x')} Rifiutato`, in_attesa: `${icona('hourglass')} In attesa` }[p.status]}</td>
         <td class="num">${euro(p.amount)}</td></tr>`).join('')}
       </tbody></table>` : ''}
 
     <p style="margin-top:1rem">
-      <button id="btn-chiudi" ${chiudibile ? '' : 'disabled'}>🧾 Chiudi conto e invia al registratore telematico</button>
+      <button id="btn-chiudi" ${chiudibile ? '' : 'disabled'}>${icona('receipt')} Chiudi conto e invia al registratore telematico</button>
       ${chiudibile ? '' : '<span class="tenue piccolo">Si può chiudere solo con residuo € 0,00 e nessun pagamento in attesa.</span>'}
     </p>`;
 }
@@ -478,7 +482,7 @@ function collegaEventiConto(d) {
       const somma = righe.reduce((t, r) => t + Math.round(Number(r.dataset.importo) * 100), 0);
       importo.value = (somma / 100).toFixed(2);
       importo.readOnly = true;
-      info.textContent = `🧾 Pagamento su ${righe.length} ${righe.length === 1 ? 'riga selezionata' : 'righe selezionate'}: ${euro(somma / 100)}`;
+      info.innerHTML = `${icona('receipt')} Pagamento su ${righe.length} ${righe.length === 1 ? 'riga selezionata' : 'righe selezionate'}: ${euro(somma / 100)}`;
     } else {
       importo.readOnly = false;
       aggiornaImporto();
@@ -505,7 +509,7 @@ function collegaEventiConto(d) {
     const r = await api(`/api/cassa/conti/${c.id}/pagamenti`, 'POST',
       righe.length ? { item_ids: righe, allocation_ids: ids, method: metodo.value }
         : { allocation_ids: ids, method: metodo.value, amount: importo.value });
-    toast(r.elettronico ? '📟 Pagamento inviato al terminale: attendi l\'esito' : '💶 Pagamento in contanti registrato');
+    toast(r.elettronico ? 'Pagamento inviato al terminale: attendi l\'esito' : 'Pagamento in contanti registrato');
   });
 
   contenuto.querySelectorAll('[data-esito]').forEach((b) => b.onclick = () => prova(() =>
@@ -552,7 +556,7 @@ async function disegnaComande() {
     tickets.get(r.ticket_id).righe.push(r);
   }
 
-  const filtri = [['', 'Tutti'], ['1', '🍕 Pizzeria'], ['2', '🍝 Ristorante'], ['3', '🍹 Bar']];
+  const filtri = [['', 'Tutti'], ['1', `${icona('pizza')} Pizzeria`], ['2', `${icona('soup')} Ristorante`], ['3', `${icona('wine')} Bar`]];
   let html = `<h2>Comande in corso</h2><div class="riga"><div class="schede" style="margin:0">
     ${filtri.map(([v, n]) => `<button class="${repartoComande === v ? 'attiva' : ''}" data-reparto="${v}">${n}</button>`).join('')}</div>
     <span class="spazio"></span>
@@ -561,12 +565,12 @@ async function disegnaComande() {
       <option value="">Tutti i tavoli (vista globale)</option>
       ${tavoliAperti.map((t) => `<option value="${t.number}" ${String(t.number) === tavoloComande ? 'selected' : ''}>Tavolo ${t.number}</option>`).join('')}
     </select></div>
-    <div class="carta esauriti" style="margin-top:0.8rem"><strong>🚫 Esauriti:</strong>
+    <div class="carta esauriti" style="margin-top:0.8rem"><strong>${icona('ban')} Esauriti:</strong>
       ${esauriti.length ? esauriti.map((p) => `<span class="caratteristica">${esc(p.name_it)}
-        <button class="link piccolo" data-disponibile="${p.id}" title="Rimetti disponibile">↩ Rimetti disponibile</button></span>`).join('')
-        : '<span class="tenue piccolo">nessuno. Se un piatto finisce, premi "🚫 Esaurito" accanto alla riga: i clienti lo vedranno in grigio.</span>'}
+        <button class="link piccolo" data-disponibile="${p.id}" title="Rimetti disponibile">${icona('undo-2')} Rimetti disponibile</button></span>`).join('')
+        : `<span class="tenue piccolo">nessuno. Se un piatto finisce, premi "${icona('ban')} Esaurito" accanto alla riga: i clienti lo vedranno in grigio.</span>`}
     </div>`;
-  if (!tickets.size) html += htmlVuoto('🍃', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
+  if (!tickets.size) html += htmlVuoto(`${icona('leaf')}`, 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
     const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
@@ -578,16 +582,16 @@ async function disegnaComande() {
     html += `<div class="ticket ${ritardo ? 'in-ritardo' : ''}">
       <div class="riga"><strong>Tavolo ${t.tavolo}</strong> <span class="tenue">· ${esc(t.reparto)} · #${t.id}</span>
         <span class="spazio"></span>
-        <span class="timer" title="Arrivata alle ${esc(t.ora.slice(11, 16))}">${ritardo ? '⚠️' : '⏱️'} ${minuti} min${ritardo ? ' · IN RITARDO' : ''}</span></div>
+        <span class="timer" title="Arrivata alle ${esc(t.ora.slice(11, 16))}">${ritardo ? `${icona('triangle-alert')}` : `${icona('timer')}`} ${minuti} min${ritardo ? ' · IN RITARDO' : ''}</span></div>
       ${t.righe.map((r) => `<div class="voce">
           <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}
-            <div class="tenue piccolo">👤 ${esc(r.cliente)} · ${etichettaStampa(r.esito_stampa)}
+            <div class="tenue piccolo">${icona('user')} ${esc(r.cliente)} · ${etichettaStampa(r.esito_stampa)}
               ${r.product_id && !esauriti.some((p) => p.id === r.product_id)
-                ? `· <button class="link piccolo" data-esaurito="${r.product_id}" data-nome="${esc(r.product_name)}" title="Il piatto è finito: i clienti non possono più ordinarlo">🚫 Esaurito</button>` : ''}</div></div>
+                ? `· <button class="link piccolo" data-esaurito="${r.product_id}" data-nome="${esc(r.product_name)}" title="Il piatto è finito: i clienti non possono più ordinarlo">${icona('ban')} Esaurito</button>` : ''}</div></div>
           <div class="riga">${etichettaStato(r.status)}
             <button class="piccolo secondario" data-riga="${r.id}" data-nuovo="${PROSSIMO[r.status]}">${AZIONE[r.status]}</button></div>
         </div>`).join('')}
-      ${daAvviare ? `<button class="piccolo" data-avvia-ticket="${t.id}">🔥 Avvia tutto il ticket</button>` : ''}
+      ${daAvviare ? `<button class="piccolo" data-avvia-ticket="${t.id}">${icona('flame')} Avvia tutto il ticket</button>` : ''}
     </div>`;
   }
   html += `</div><p class="tenue piccolo">Quando una riga passa "In preparazione" il cliente non può più modificarla o annullarla.
@@ -619,9 +623,9 @@ async function disegnaStampanti() {
   let html = '<h2>Stampanti di reparto (simulate)</h2><div class="griglia">';
   for (const p of stampanti) {
     html += `<div class="carta">
-      <h3>🖨️ ${esc(p.reparto)}</h3>
+      <h3>${icona('printer')} ${esc(p.reparto)}</h3>
       <div>${esc(p.name)} · <code>${esc(p.ip_address)}:${p.port}</code></div>
-      <p>${p.online ? '🟢 Online' : '🔴 Offline'} · ${p.in_coda} in coda</p>
+      <p>${p.online ? `${icona('circle-dot')} Online` : `${icona('circle-alert')} Offline`} · ${p.in_coda} in coda</p>
       <button class="piccolo ${p.online ? 'secondario' : ''}" data-stampante="${p.id}" data-online="${p.online ? 0 : 1}">
         ${p.online ? 'Simula guasto (offline)' : 'Riaccendi (online)'}</button>
     </div>`;
@@ -630,7 +634,7 @@ async function disegnaStampanti() {
     <p class="tenue piccolo">I ticket stampati vengono salvati come file di testo nella cartella <code>stampe/</code> del progetto.</p>
     <table><thead><tr><th>#</th><th>Reparto</th><th>Tipo</th><th>Stato</th><th>Tentativi</th><th>Creato</th><th></th></tr></thead><tbody>
     ${coda.map((q) => `<tr><td>${q.id}</td><td>${esc(q.reparto)}</td><td>${q.kind}</td>
-      <td>${{ in_coda: '⏳ In coda', stampato: '✅ Stampato', errore: '❌ Errore' }[q.status]}</td><td>${q.attempts}</td>
+      <td>${{ in_coda: `${icona('hourglass')} In coda`, stampato: `${icona('circle-check')} Stampato`, errore: `${icona('circle-x')} Errore` }[q.status]}</td><td>${q.attempts}</td>
       <td>${esc(q.created_at.slice(11, 19))}</td>
       <td><button class="piccolo secondario" data-vedi="${q.id}">Vedi</button>
           <button class="piccolo secondario" data-ristampa="${q.id}">Ristampa</button></td></tr>`).join('')}
@@ -659,9 +663,9 @@ async function disegnaProdotti() {
     const lista = prodotti.filter((p) => p.department_id === r.id);
     html += `<div class="carta"><h3>${esc(r.name_it)} (${lista.length}/${max})</h3>
       <table><thead><tr><th>Nome IT</th><th>Nome EN</th><th class="num">Prezzo</th><th>Disponibile</th><th></th></tr></thead><tbody>
-      ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ' <span class="caratteristica">🌾 Senza glutine</span>' : ''}${p.spicy ? ' <span class="caratteristica">🌶️ Piccante</span>' : ''}<br>
-        <small class="tenue">⚠️ Allergeni: ${p.allergens ? esc(p.allergens.split(',').map((a) => NOMI_ALLERGENI[a] || a).join(', ')) : 'nessuno'}</small><br><small class="tenue">${esc(p.description_it)}</small></td>
-        <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 Esaurito'}<br>
+      ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ` <span class="caratteristica">${icona('wheat')} Senza glutine</span>` : ''}${p.spicy ? ` <span class="caratteristica">${icona('flame-kindling')} Piccante</span>` : ''}<br>
+        <small class="tenue">${icona('triangle-alert')} Allergeni: ${p.allergens ? esc(p.allergens.split(',').map((a) => NOMI_ALLERGENI[a] || a).join(', ')) : 'nessuno'}</small><br><small class="tenue">${esc(p.description_it)}</small></td>
+        <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? `${icona('circle-check')} Sì` : `${icona('ban')} Esaurito`}<br>
           <button class="link piccolo" data-disp="${p.id}" data-valore="${p.available ? '0' : '1'}">${p.available ? 'Segna esaurito' : 'Rimetti disponibile'}</button></td>
         <td><button class="piccolo secondario" data-modifica="${p.id}">Modifica</button>
             <button class="piccolo pericolo" data-elimina="${p.id}">Elimina</button></td></tr>`).join('')}
@@ -681,14 +685,14 @@ async function disegnaProdotti() {
         <label for="f-den">Descrizione (inglese)</label><input id="f-den" value="${esc(p.description_en)}">
         <label for="f-prezzo">Prezzo €</label><input id="f-prezzo" type="number" step="0.01" min="0.01" required value="${p.price}">
         <label><input type="checkbox" id="f-disp" ${p.available ? 'checked' : ''}> Disponibile</label>
-        <label><input type="checkbox" id="f-gf" ${p.gluten_free ? 'checked' : ''}> 🌾 Senza glutine</label>
-        <label><input type="checkbox" id="f-spicy" ${p.spicy ? 'checked' : ''}> 🌶️ Piccante</label>
+        <label><input type="checkbox" id="f-gf" ${p.gluten_free ? 'checked' : ''}> ${icona('wheat')} Senza glutine</label>
+        <label><input type="checkbox" id="f-spicy" ${p.spicy ? 'checked' : ''}> ${icona('flame-kindling')} Piccante</label>
         <label for="f-img">Immagine del piatto</label>
         <div class="riga"><select id="f-img" style="flex:1"><option value="">Nessuna (icona del reparto)</option>
           ${immagini.map((f) => `<option value="${esc(f)}" ${f === p.image ? 'selected' : ''}>${esc(f.replace('img/piatti/', ''))}</option>`).join('')}</select>
           <img id="f-img-anteprima" class="anteprima-piatto ${p.image ? '' : 'nascosto'}" src="/${esc(p.image || '')}" alt=""></div>
         <p class="tenue piccolo">Per usare una foto vera copiala nella cartella <code>public/img/piatti</code> e ricarica la pagina.</p>
-        <fieldset class="allergeni-form"><legend>⚠️ Allergeni</legend>
+        <fieldset class="allergeni-form"><legend>${icona('triangle-alert')} Allergeni</legend>
           ${allergeni.map((a) => `<label class="casella"><input type="checkbox" data-allergene="${a}" ${(p.allergens || '').split(',').includes(a) ? 'checked' : ''}> ${NOMI_ALLERGENI[a]}</label>`).join('')}
         </fieldset>
         <p class="riga"><button type="submit">Salva</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
@@ -736,14 +740,14 @@ async function disegnaFiscale() {
     <h2>Registratore telematico</h2>
     <div class="carta">
       <div>${esc(rt.name)} · ${esc(rt.model)} · matricola <code>${esc(rt.serial)}</code></div>
-      <p>${rt.online ? '🟢 Online' : '🔴 Offline: la chiusura dei conti verrà bloccata'}</p>
+      <p>${rt.online ? `${icona('circle-dot')} Online` : `${icona('circle-alert')} Offline: la chiusura dei conti verrà bloccata`}</p>
       <button class="piccolo ${rt.online ? 'secondario' : ''}" id="btn-rt">${rt.online ? 'Simula RT non raggiungibile' : 'Riporta RT online'}</button>
-      <p class="tenue piccolo">⚠️ Simulazione didattica: i documenti qui non hanno valore fiscale. Con un RT reale serve conoscere marca, modello e protocollo.</p>
+      <p class="tenue piccolo">${icona('triangle-alert')} Simulazione didattica: i documenti qui non hanno valore fiscale. Con un RT reale serve conoscere marca, modello e protocollo.</p>
     </div>
     <div class="carta"><h3>Documenti emessi</h3>
       <table><thead><tr><th>N.</th><th>Data</th><th>Tavolo</th><th>Esito</th><th class="num">Totale</th><th></th></tr></thead><tbody>
       ${documenti.map((f) => `<tr><td>${esc(f.doc_number)}</td><td>${esc(f.created_at)}</td><td>${f.tavolo}</td>
-        <td>${f.status === 'emesso' ? '✅ Emesso' : '❌ Errore RT'}</td><td class="num">${euro(f.total)}</td>
+        <td>${f.status === 'emesso' ? `${icona('circle-check')} Emesso` : `${icona('circle-x')} Errore RT`}</td><td class="num">${euro(f.total)}</td>
         <td><button class="piccolo secondario" data-doc="${f.id}">Vedi</button></td></tr>`).join('')}
       </tbody></table></div>`;
   document.getElementById('btn-rt').onclick = () => prova(() => api('/api/cassa/rt', 'PATCH', { online: !rt.online }));
@@ -760,15 +764,15 @@ let dataRiepilogo = '';
 
 // Classifica scelta nella scheda Oggi: '' = tutti i reparti, altrimenti il codice del reparto
 let repartoTop = '';
-const ICONE_REPARTO = { pizzeria: '🍕', ristorante: '🍝', bar: '🍹' };
+const ICONE_REPARTO = { pizzeria: `${icona('pizza')}`, ristorante: `${icona('soup')}`, bar: `${icona('wine')}` };
 
 // Elenco con barre: piatti più venduti (mostraReparto = scrive il reparto accanto al nome)
 function htmlClassifica(piatti, mostraReparto) {
-  if (!piatti.length) return htmlVuoto('📭', 'Nessun ordine in questo giorno');
+  if (!piatti.length) return htmlVuoto(`${icona('inbox')}`, 'Nessun ordine in questo giorno');
   const massimo = Math.max(1, ...piatti.map((p) => p.quantita));
   return piatti.map((p, i) => `
     <div class="barra-top">
-      <div class="riga"><strong>${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.nome)}</strong>
+      <div class="riga"><strong><span class="posto posto-${i + 1}">${i + 1}</span> ${esc(p.nome)}</strong>
         ${mostraReparto ? `<span class="tenue piccolo">${esc(p.reparto)}</span>` : ''}
         <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
       <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
@@ -833,15 +837,15 @@ async function disegnaAndamento(fine) {
   const a = await api(`/api/cassa/andamento?giorni=${giorniGrafico}&fine=${fine}`);
   const p = a.precedente;
   box.innerHTML = `
-    <div class="riga"><h3 style="margin:0">📈 Andamento degli incassi</h3><span class="spazio"></span>
+    <div class="riga"><h3 style="margin:0">${icona('trending-up')} Andamento degli incassi</h3><span class="spazio"></span>
       <div class="schede" role="group" aria-label="Periodo" style="margin:0">
         ${[7, 30].map((n) => `<button class="piccolo ${giorniGrafico === n ? 'attiva' : ''}" data-giorni="${n}" aria-pressed="${giorniGrafico === n}">Ultimi ${n} giorni</button>`).join('')}
       </div></div>
     <p class="tenue piccolo">Dal ${dataItaliana(a.dal)} al ${dataItaliana(a.al)}, confrontati con i ${a.giorni} giorni precedenti (${dataItaliana(p.dal)} – ${dataItaliana(p.al)}).</p>
     <div class="tessere-confronto">
-      <div class="tessera"><div class="tenue piccolo">💶 Incasso del periodo</div><div class="valore">${euro(a.totale)}</div>${htmlVariazione(a.totale, p.totale, euro)}</div>
-      <div class="tessera"><div class="tenue piccolo">📅 Media al giorno</div><div class="valore">${euro(a.media)}</div>${htmlVariazione(a.media, p.media, euro)}</div>
-      <div class="tessera"><div class="tenue piccolo">🧾 Conti chiusi</div><div class="valore">${a.conti}</div>${htmlVariazione(a.conti, p.conti, String)}</div>
+      <div class="tessera"><div class="tenue piccolo">${icona('banknote')} Incasso del periodo</div><div class="valore">${euro(a.totale)}</div>${htmlVariazione(a.totale, p.totale, euro)}</div>
+      <div class="tessera"><div class="tenue piccolo">${icona('calendar')} Media al giorno</div><div class="valore">${euro(a.media)}</div>${htmlVariazione(a.media, p.media, euro)}</div>
+      <div class="tessera"><div class="tenue piccolo">${icona('receipt')} Conti chiusi</div><div class="valore">${a.conti}</div>${htmlVariazione(a.conti, p.conti, String)}</div>
     </div>
     <div class="grafico-incassi" style="position:relative">${htmlGrafico(a)}<div class="suggerimento-grafico nascosto" role="status"></div></div>
     <details><summary class="piccolo">Mostra come tabella</summary>
@@ -893,15 +897,15 @@ async function disegnaRiepilogo() {
     <p class="tenue">${esc(dataLeggibile)}</p>
 
     <div class="griglia" style="grid-template-columns: repeat(auto-fill, minmax(180px, 1fr))">
-      <div class="carta numero-grande"><div class="tenue">💶 Incasso</div><strong>${euro(r.incasso)}</strong></div>
-      <div class="carta numero-grande"><div class="tenue">🧾 Conti chiusi</div><strong>${r.conti}</strong></div>
-      <div class="carta numero-grande"><div class="tenue">📈 Media per conto</div><strong>${euro(r.scontrino_medio)}</strong></div>
-      <div class="carta numero-grande"><div class="tenue">🪑 Tavoli aperti</div><strong>${r.tavoli}</strong></div>
-      <div class="carta numero-grande"><div class="tenue">👥 Clienti</div><strong>${r.clienti}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">${icona('banknote')} Incasso</div><strong>${euro(r.incasso)}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">${icona('receipt')} Conti chiusi</div><strong>${r.conti}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">${icona('trending-up')} Media per conto</div><strong>${euro(r.scontrino_medio)}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">${icona('armchair')} Tavoli aperti</div><strong>${r.tavoli}</strong></div>
+      <div class="carta numero-grande"><div class="tenue">${icona('users')} Clienti</div><strong>${r.clienti}</strong></div>
     </div>
 
     <div class="griglia" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr))">
-      <div class="carta"><h3>🏆 I 5 piatti più venduti ${scelto ? `· ${ICONE_REPARTO[scelto.code]} ${esc(scelto.reparto)}` : ''}</h3>
+      <div class="carta"><h3>${icona('trophy')} I 5 piatti più venduti ${scelto ? `· ${ICONE_REPARTO[scelto.code]} ${esc(scelto.reparto)}` : ''}</h3>
         <div class="schede" role="group" aria-label="Classifica per reparto">
           <button class="piccolo ${repartoTop === '' ? 'attiva' : ''}" data-top="" aria-pressed="${repartoTop === ''}">Tutti</button>
           ${r.per_reparto.map((d) => `<button class="piccolo ${repartoTop === d.code ? 'attiva' : ''}" data-top="${d.code}" aria-pressed="${repartoTop === d.code}">
@@ -910,26 +914,26 @@ async function disegnaRiepilogo() {
         ${scelto ? `<p class="tenue piccolo">${scelto.quantita} pezzi venduti nel reparto · ${euro(scelto.importo)}</p>
           ${htmlClassifica(scelto.top, false)}` : htmlClassifica(r.top, true)}
       </div>
-      <div class="carta"><h3>💳 Incasso per metodo</h3>
+      <div class="carta"><h3>${icona('credit-card')} Incasso per metodo</h3>
         ${r.per_metodo.length ? `<table><thead><tr><th>Metodo</th><th class="num">Pagamenti</th><th class="num">Totale</th></tr></thead><tbody>
           ${r.per_metodo.map((m) => `<tr><td>${esc(m.metodo)}</td><td class="num">${m.numero}</td><td class="num">${euro(m.totale)}</td></tr>`).join('')}
           </tbody><tfoot><tr><th>Totale</th><th></th><th class="num">${euro(r.incasso)}</th></tr></tfoot></table>`
-          : htmlVuoto('💤', 'Nessun pagamento in questo giorno')}
+          : htmlVuoto(`${icona('moon')}`, 'Nessun pagamento in questo giorno')}
       </div>
     </div>
-      <div class="carta"><h3>📊 Vendite per reparto</h3>
+      <div class="carta"><h3>${icona('chart-column')} Vendite per reparto</h3>
         <table><thead><tr><th>Reparto</th><th class="num">Pezzi</th><th class="num">Importo</th><th>Il più venduto</th></tr></thead><tbody>
         ${r.per_reparto.map((d) => `<tr><td style="white-space:nowrap">${ICONE_REPARTO[d.code] || ''} ${esc(d.reparto)}</td><td class="num">${d.quantita}</td>
           <td class="num">${euro(d.importo)}</td><td>${d.top[0] ? esc(d.top[0].nome) : '<span class="tenue">—</span>'}</td></tr>`).join('')}
         </tbody></table>
       </div>
     <div class="carta" id="box-andamento">${htmlCaricamento('Carico il grafico...')}</div>
-    <div class="carta"><h3>⭐ Valutazioni dei clienti</h3>
+    <div class="carta"><h3>${icona('star')} Valutazioni dei clienti</h3>
       ${r.valutazioni.length ? `<table><thead><tr><th>Piatto</th><th>Media</th><th class="num">Voti</th></tr></thead><tbody>
         ${r.valutazioni.map((v) => `<tr><td>${esc(v.nome)}</td><td>${htmlStelle(v.media)} <strong>${String(v.media).replace('.', ',')}</strong></td>
           <td class="num">${v.numero}</td></tr>`).join('')}</tbody></table>
         <p class="tenue piccolo">I clienti votano da 1 a 5 stelle i piatti già consegnati, dalla scheda "Mio riepilogo".</p>`
-        : htmlVuoto('⭐', 'Nessuna valutazione in questo giorno', 'I clienti possono votare i piatti consegnati dalla scheda "Mio riepilogo".')}
+        : htmlVuoto(`${icona('star')}`, 'Nessuna valutazione in questo giorno', 'I clienti possono votare i piatti consegnati dalla scheda "Mio riepilogo".')}
     </div>`;
   disegnaAndamento(r.data);
   document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
@@ -942,7 +946,7 @@ async function disegnaRiepilogo() {
 // Filtri scelti nello storico (restano finché non si ricarica la pagina)
 const filtriTransazioni = {};
 const filtriRegistro = {};
-const NOMI_METODO = { contanti: '💶 Contanti', debito: '💳 Carta di debito', credito: '💳 Carta di credito', satispay: '📱 Satispay' };
+const NOMI_METODO = { contanti: 'Contanti', debito: 'Carta di debito', credito: 'Carta di credito', satispay: 'Satispay' };
 
 // Data di oggi meno "giorni", nel formato AAAA-MM-GG (ora locale)
 function dataISO(giorni = 0) {
@@ -951,7 +955,7 @@ function dataISO(giorni = 0) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const PERIODI_RAPIDI = {
-  oggi: ['📅 Oggi', () => [dataISO(0), dataISO(0)]],
+  oggi: [`${icona('calendar')} Oggi`, () => [dataISO(0), dataISO(0)]],
   ieri: ['Ieri', () => [dataISO(1), dataISO(1)]],
   sette: ['Ultimi 7 giorni', () => [dataISO(6), dataISO(0)]]
 };
@@ -1008,25 +1012,25 @@ async function disegnaStorico() {
           ${Object.entries(NOMI_METODO).map(([v, n]) => `<option value="${v}" ${v === filtriTransazioni.metodo ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div><label for="ft-min">Importo da €</label><input id="ft-min" name="importo_min" type="number" step="0.01" min="0" value="${esc(filtriTransazioni.importo_min || '')}"></div>
         <div><label for="ft-max">Importo fino a €</label><input id="ft-max" name="importo_max" type="number" step="0.01" min="0" value="${esc(filtriTransazioni.importo_max || '')}"></div>
-        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-transazioni" ${nT ? '' : 'disabled'}>✖ Azzera filtri</button></div>
+        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-transazioni" ${nT ? '' : 'disabled'}>${icona('x')} Azzera filtri</button></div>
       </form>
       <p class="totale-risultati" id="totale-transazioni"><strong>${trans.trovate}</strong> ${trans.trovate === 1 ? 'transazione' : 'transazioni'}
         · incasso approvato <strong>${euro(trans.incasso)}</strong></p>
-      ${trans.righe.length === 0 ? htmlVuoto('🔍', 'Nessuna transazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
+      ${trans.righe.length === 0 ? htmlVuoto(`${icona('search')}`, 'Nessuna transazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
       <table><thead><tr><th>#</th><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Metodo</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
       ${trans.righe.map((p) => `<tr><td>${p.id}</td><td>${esc(dataItaliana(p.created_at))}</td><td>${esc(p.created_at.slice(11, 16))}</td>
         <td>${p.tavolo}</td><td>${esc(NOMI_MODO[p.mode])}</td>
-        <td>${esc(p.metodo)}</td><td>${{ approvato: '✅ Approvato', rifiutato: '❌ Rifiutato', in_attesa: '⏳ In attesa' }[p.status]}</td><td class="num">${euro(p.amount)}</td></tr>`).join('')}
+        <td>${esc(p.metodo)}</td><td>${{ approvato: `${icona('circle-check')} Approvato`, rifiutato: `${icona('circle-x')} Rifiutato`, in_attesa: `${icona('hourglass')} In attesa` }[p.status]}</td><td class="num">${euro(p.amount)}</td></tr>`).join('')}
       </tbody></table>`}
       ${htmlPagine(trans, 'transazioni', filtriTransazioni)}</div>
     <div class="carta"><h3>Registro operazioni</h3>
       <form id="form-filtri-registro" class="filtri">
         ${campiFiltroComuni('fr', filtriRegistro)}
-        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-registro" ${nR ? '' : 'disabled'}>✖ Azzera filtri</button></div>
+        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-registro" ${nR ? '' : 'disabled'}>${icona('x')} Azzera filtri</button></div>
       </form>
       <p class="tenue piccolo">I risultati si aggiornano da soli quando cambi un filtro. "Modalità di conto" mostra le operazioni dei tavoli il cui conto è stato fatto in quel modo.</p>
       <p class="totale-risultati" id="totale-registro"><strong>${reg.trovate}</strong> ${reg.trovate === 1 ? 'operazione' : 'operazioni'}</p>
-      ${reg.righe.length === 0 ? htmlVuoto('🔍', 'Nessuna operazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
+      ${reg.righe.length === 0 ? htmlVuoto(`${icona('search')}`, 'Nessuna operazione trovata', 'Prova a togliere qualche filtro con "Azzera filtri".') : `
       <table><thead><tr><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Chi</th><th>Operazione</th><th>Dettagli</th></tr></thead><tbody>
       ${reg.righe.map((r) => `<tr><td>${esc(dataItaliana(r.created_at))}</td><td>${esc(r.created_at.slice(11, 16))}</td>
         <td>${r.tavolo || '—'}</td><td>${r.mode ? esc(NOMI_MODO[r.mode]) : '—'}</td>
@@ -1098,7 +1102,7 @@ const SUONO_PRONTO = [[784, 0, 0.12], [988, 0.14, 0.12], [1175, 0.28, 0.3]];
 
 function aggiornaPulsanteSuono() {
   const b = document.getElementById('btn-suono');
-  b.textContent = suoniAttivi ? '🔔' : '🔕';
+  b.innerHTML = icona(suoniAttivi ? 'bell' : 'bell-off');
   b.setAttribute('aria-pressed', String(suoniAttivi));
   b.title = suoniAttivi ? 'Suoni attivi: clicca per silenziare (S)' : 'Suoni spenti: clicca per attivarli (S)';
 }
@@ -1150,7 +1154,7 @@ async function controllaRichieste() {
   badge.classList.toggle('nascosto', richieste.length === 0);
   if (richiesteViste) {
     const nuove = richieste.filter((r) => !richiesteViste.has(r.id));
-    nuove.forEach((r) => toast(`Tavolo ${r.tavolo}: ${r.kind === 'conto' ? '💳 chiede il conto' : '🙋 chiama il cameriere'}`, 'avviso'));
+    nuove.forEach((r) => toast(`Tavolo ${r.tavolo}: ${r.kind === 'conto' ? 'chiede il conto' : 'chiama il cameriere'}`, 'avviso'));
     if (nuove.length) {
       suona(SUONO_PRONTO);
       if (schedaAttiva === 'tavoli') disegna();
@@ -1168,12 +1172,12 @@ setInterval(controllaNovita, 8000);
 const SCHEDE_TASTI = ['tavoli', 'comande', 'stampanti', 'prodotti', 'fiscale', 'riepilogo', 'storico'];
 function mostraAiutoTastiera() {
   const nomi = [...document.querySelectorAll('[data-scheda]')].map((b) => b.textContent.replace(/\d+$/, '').trim());
-  apriModale(`<h2>⌨️ Scorciatoie da tastiera</h2>
+  apriModale(`<h2>${icona('keyboard')} Scorciatoie da tastiera</h2>
     <table><tbody>
       ${nomi.map((n, i) => `<tr><td><kbd>${i + 1}</kbd></td><td>${esc(n)}</td></tr>`).join('')}
-      <tr><td><kbd>M</kbd></td><td>🗺️ Torna alla mappa dei tavoli</td></tr>
-      <tr><td><kbd>S</kbd></td><td>🔔 Suoni degli avvisi sì/no</td></tr>
-      <tr><td><kbd>T</kbd></td><td>🌓 Tema chiaro/scuro</td></tr>
+      <tr><td><kbd>M</kbd></td><td>${icona('map')} Torna alla mappa dei tavoli</td></tr>
+      <tr><td><kbd>S</kbd></td><td>${icona('bell')} Suoni degli avvisi sì/no</td></tr>
+      <tr><td><kbd>T</kbd></td><td>${icona('sun-moon')} Tema chiaro/scuro</td></tr>
       <tr><td><kbd>?</kbd></td><td>Questo aiuto</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Chiude la finestra aperta</td></tr>
     </tbody></table>
