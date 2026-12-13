@@ -45,6 +45,13 @@ aggiungiColonna('products', 'allergens', "TEXT NOT NULL DEFAULT ''");
 aggiungiColonna('customers', 'privacy_accepted_at', 'TEXT NULL');
 aggiungiColonna('printer_configurations', 'port', 'INTEGER NOT NULL DEFAULT 9100');
 aggiungiColonna('audit_log', 'session_id', 'INTEGER NULL');
+// Indici per le ricerche dello storico (se mancano li crea)
+database.exec(`CREATE INDEX IF NOT EXISTS idx_payments_data   ON payments (created_at);
+CREATE INDEX IF NOT EXISTS idx_payments_conto  ON payments (bill_id);
+CREATE INDEX IF NOT EXISTS idx_audit_data      ON audit_log (created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_sessione  ON audit_log (session_id);
+CREATE INDEX IF NOT EXISTS idx_sessioni_tavolo ON table_sessions (table_id);
+`);
 database.exec(`
   CREATE TABLE IF NOT EXISTS preparation_status (
     id INTEGER PRIMARY KEY AUTOINCREMENT, order_item_id INTEGER NOT NULL, from_status TEXT NULL,

@@ -566,17 +566,52 @@ router.get('/riepilogo', gestisci(async (req, res) => {
 
 // ---------------- STORICO CON FILTRI ----------------
 // I filtri arrivano nella query string (tutti facoltativi):
-//   data=2026-12-12  ora_da=19:00  ora_a=23:30  tavolo=5  modo=romana
-//   metodo=contanti  importo_min=10  importo_max=50
+//   data_da=2026-12-01  data_a=2026-12-12  ora_da=19:00  ora_a=23:30
+//   tavolo=5  modo=romana  metodo=contanti  importo_min=10  importo_max=50
+//   pagina=2 (50 righe per pagina)  formato=csv (scarica tutti i risultati)
 // Ogni filtro compilato aggiunge una condizione al WHERE (sempre con i "?").
+const RIGHE_PER_PAGINA = 50;
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const ORA = /^\d{2}:\d{2}$/;
+
 function filtriComuni(q, colonnaData, condizioni, parametri) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(q.data || '')) { condizioni.push(`date(${colonnaData}) = ?`); parametri.push(q.data); }
-  if (/^\d{2}:\d{2}$/.test(q.ora_da || '')) { condizioni.push(`time(${colonnaData}) >= ?`); parametri.push(q.ora_da + ':00'); }
-  if (/^\d{2}:\d{2}$/.test(q.ora_a || '')) { condizioni.push(`time(${colonnaData}) <= ?`); parametri.push(q.ora_a + ':59'); }
+  const dal = DATA.test(q.data_da || '') ? q.data_da : (DATA.test(q.data || '') ? q.data : null);
+  const al = DATA.test(q.data_a || '') ? q.data_a : (DATA.test(q.data || '') ? q.data : null);
+  if (dal) { condizioni.push(`${colonnaData} >= ?`); parametri.push(dal + ' 00:00:00'); }
+  if (al) { condizioni.push(`${colonnaData} <= ?`); parametri.push(al + ' 23:59:59'); }
+  if (ORA.test(q.ora_da || '')) { condizioni.push(`time(${colonnaData}) >= ?`); parametri.push(q.ora_da + ':00'); }
+  if (ORA.test(q.ora_a || '')) { condizioni.push(`time(${colonnaData}) <= ?`); parametri.push(q.ora_a + ':59'); }
   const tavolo = parseInt(q.tavolo, 10);
   if (tavolo) { condizioni.push('rt.number = ?'); parametri.push(tavolo); }
   if (['unico', 'romana', 'genovese'].includes(q.modo)) { condizioni.push('b.mode = ?'); parametri.push(q.modo); }
 }
+
+// Esegue la ricerca: conteggio totale + una pagina di risultati (o tutto, per il CSV)
+async function cercaConPagine(req, sqlBase, colonne, parametri, ordine) {
+  const [{ n }] = await db.query(`SELECT COUNT(*) AS n ${sqlBase}`, parametri);
+  const pagine = Math.max(1, Math.ceil(n / RIGHE_PER_PAGINA));
+  const pagina = Math.min(Math.max(parseInt(req.query.pagina, 10) || 1, 1), pagine);
+  const tutto = req.query.formato === 'csv';
+  const righe = await db.query(
+    `SELECT ${colonne} ${sqlBase} ORDER BY ${ordine} ${tutto ? '' : `LIMIT ${RIGHE_PER_PAGINA} OFFSET ${(pagina - 1) * RIGHE_PER_PAGINA}`}`,
+    parametri);
+  return { righe, trovate: n, pagina, pagine, per_pagina: RIGHE_PER_PAGINA };
+}
+
+// Crea un file CSV che Excel in italiano apre bene: separatore ";", virgola decimale, BOM UTF-8
+function inviaCsv(res, nomeFile, intestazioni, righe) {
+  const cella = (v) => {
+    const testo = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '');
+    return /[;"\n]/.test(testo) ? `"${testo.replace(/"/g, '""')}"` : testo;
+  };
+  const testo = [intestazioni, ...righe].map((r) => r.map(cella).join(';')).join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${nomeFile}"`);
+  res.send('﻿' + testo);
+}
+
+const NOMI_MODO = { unico: 'Unico', romana: 'Alla romana', genovese: 'Alla genovese' };
+const dataIt = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 router.get('/transazioni', gestisci(async (req, res) => {
   const condizioni = [];
@@ -587,16 +622,25 @@ router.get('/transazioni', gestisci(async (req, res) => {
   const max = parseFloat(String(req.query.importo_max || '').replace(',', '.'));
   if (!isNaN(min)) { condizioni.push('p.amount >= ?'); parametri.push(min); }
   if (!isNaN(max)) { condizioni.push('p.amount <= ?'); parametri.push(max); }
-  const righe = await db.query(
-    `SELECT p.id, p.amount, p.status, p.created_at, p.method_code, m.name AS metodo, rt.number AS tavolo, b.mode
-       FROM payments p
+  const sqlBase = `FROM payments p
        JOIN payment_methods m ON m.code = p.method_code
        JOIN table_bills b ON b.id = p.bill_id
        JOIN table_sessions s ON s.id = b.session_id
        JOIN restaurant_tables rt ON rt.id = s.table_id
-      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}
-      ORDER BY p.id DESC LIMIT 100`, parametri);
-  res.json(righe);
+      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}`;
+  const ris = await cercaConPagine(req, sqlBase,
+    'p.id, p.amount, p.status, p.created_at, p.method_code, m.name AS metodo, rt.number AS tavolo, b.mode',
+    parametri, 'p.id DESC');
+
+  if (req.query.formato === 'csv') {
+    return inviaCsv(res, 'transazioni-linfa.csv',
+      ['N.', 'Data', 'Ora', 'Tavolo', 'Modalità', 'Metodo', 'Esito', 'Importo €'],
+      ris.righe.map((p) => [p.id, dataIt(p.created_at), p.created_at.slice(11, 16), p.tavolo, NOMI_MODO[p.mode], p.metodo, p.status, p.amount]));
+  }
+  // Totale incassato dei risultati: contano solo i pagamenti approvati
+  const [{ incasso }] = await db.query(
+    `SELECT COALESCE(SUM(CASE WHEN p.status = 'approvato' THEN p.amount END), 0) AS incasso ${sqlBase}`, parametri);
+  res.json({ ...ris, incasso: inEuro(inCentesimi(incasso)) });
 }));
 
 // Registro operazioni: il tavolo e la modalità di conto si trovano dalla sessione collegata
@@ -604,14 +648,19 @@ router.get('/registro', gestisci(async (req, res) => {
   const condizioni = [];
   const parametri = [];
   filtriComuni(req.query, 'a.created_at', condizioni, parametri);
-  res.json(await db.query(
-    `SELECT a.*, rt.number AS tavolo, b.mode
-       FROM audit_log a
+  const sqlBase = `FROM audit_log a
        LEFT JOIN table_sessions s ON s.id = a.session_id
        LEFT JOIN restaurant_tables rt ON rt.id = s.table_id
        LEFT JOIN table_bills b ON b.session_id = s.id
-      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}
-      ORDER BY a.id DESC LIMIT 100`, parametri));
+      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}`;
+  const ris = await cercaConPagine(req, sqlBase, 'a.*, rt.number AS tavolo, b.mode', parametri, 'a.id DESC');
+  if (req.query.formato === 'csv') {
+    return inviaCsv(res, 'registro-operazioni-linfa.csv',
+      ['Data', 'Ora', 'Tavolo', 'Modalità', 'Chi', 'Operazione', 'Dettagli'],
+      ris.righe.map((r) => [dataIt(r.created_at), r.created_at.slice(11, 16), r.tavolo || '', NOMI_MODO[r.mode] || '',
+        r.actor, r.action.replace(/_/g, ' '), r.details]));
+  }
+  res.json(ris);
 }));
 
 module.exports = router;

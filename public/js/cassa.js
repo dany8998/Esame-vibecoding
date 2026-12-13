@@ -747,10 +747,28 @@ const filtriTransazioni = {};
 const filtriRegistro = {};
 const NOMI_METODO = { contanti: '💶 Contanti', debito: '💳 Carta di debito', credito: '💳 Carta di credito', satispay: '📱 Satispay' };
 
-// Campi comuni ai due moduli di filtro: data, orario da/a, tavolo, modalità di conto
+// Data di oggi meno "giorni", nel formato AAAA-MM-GG (ora locale)
+function dataISO(giorni = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() - giorni);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const PERIODI_RAPIDI = {
+  oggi: ['📅 Oggi', () => [dataISO(0), dataISO(0)]],
+  ieri: ['Ieri', () => [dataISO(1), dataISO(1)]],
+  sette: ['Ultimi 7 giorni', () => [dataISO(6), dataISO(0)]]
+};
+
+// Campi comuni ai due moduli di filtro: periodo, orario, tavolo, modalità di conto
 function campiFiltroComuni(prefisso, f) {
   return `
-    <div><label for="${prefisso}-data">Data</label><input id="${prefisso}-data" name="data" type="date" value="${esc(f.data || '')}"></div>
+    <div class="periodi-rapidi">${Object.entries(PERIODI_RAPIDI).map(([k, [nome, calcola]]) => {
+      const [dal, al] = calcola();
+      const attivo = f.data_da === dal && f.data_a === al;
+      return `<button type="button" class="piccolo ${attivo ? '' : 'secondario'}" data-periodo="${k}" aria-pressed="${attivo}">${nome}</button>`;
+    }).join('')}</div>
+    <div><label for="${prefisso}-dal">Dal giorno</label><input id="${prefisso}-dal" name="data_da" type="date" value="${esc(f.data_da || '')}"></div>
+    <div><label for="${prefisso}-al">Al giorno</label><input id="${prefisso}-al" name="data_a" type="date" value="${esc(f.data_a || '')}"></div>
     <div><label for="${prefisso}-ora-da">Dalle ore</label><input id="${prefisso}-ora-da" name="ora_da" type="time" value="${esc(f.ora_da || '')}"></div>
     <div><label for="${prefisso}-ora-a">Alle ore</label><input id="${prefisso}-ora-a" name="ora_a" type="time" value="${esc(f.ora_a || '')}"></div>
     <div><label for="${prefisso}-tavolo">Tavolo</label><select id="${prefisso}-tavolo" name="tavolo"><option value="">Tutti</option>
@@ -760,52 +778,84 @@ function campiFiltroComuni(prefisso, f) {
 }
 
 // Legge i campi compilati di un modulo e li mette nell'oggetto dei filtri
+// (cambiando un filtro si torna sempre alla pagina 1)
 function leggiFiltri(form, filtri) {
   Object.keys(filtri).forEach((k) => delete filtri[k]);
   for (const [k, v] of new FormData(form)) if (v !== '') filtri[k] = v;
 }
 
+// Barra sotto la tabella: pagina precedente / successiva + esporta CSV
+function htmlPagine(ris, tipo, filtri) {
+  const csv = `/api/cassa/${tipo}?` + new URLSearchParams({ ...filtri, formato: 'csv' });
+  return `<div class="riga paginazione">
+    <button class="piccolo secondario" data-pagina-${tipo}="${ris.pagina - 1}" ${ris.pagina > 1 ? '' : 'disabled'}>← Precedenti</button>
+    <span class="piccolo">Pagina ${ris.pagina} di ${ris.pagine}</span>
+    <button class="piccolo secondario" data-pagina-${tipo}="${ris.pagina + 1}" ${ris.pagina < ris.pagine ? '' : 'disabled'}>Successive →</button>
+    <span class="spazio"></span>
+    <a class="pulsante-link piccolo" href="${csv}" download>⬇️ Esporta CSV (Excel)</a></div>`;
+}
+
 async function disegnaStorico() {
-  const [transazioni, registro] = await Promise.all([
+  const [trans, reg] = await Promise.all([
     api('/api/cassa/transazioni?' + new URLSearchParams(filtriTransazioni)),
     api('/api/cassa/registro?' + new URLSearchParams(filtriRegistro))
   ]);
-  const nT = Object.keys(filtriTransazioni).length;
-  const nR = Object.keys(filtriRegistro).length;
+  const nT = Object.keys(filtriTransazioni).filter((k) => k !== 'pagina').length;
+  const nR = Object.keys(filtriRegistro).filter((k) => k !== 'pagina').length;
   contenuto.innerHTML = `
     <h2>Storico</h2>
-    <div class="carta"><h3>Transazioni ${nT ? `(${transazioni.length} trovate, max 100)` : '(ultime 100)'}</h3>
+    <div class="carta"><h3>Transazioni</h3>
       <form id="form-filtri-transazioni" class="filtri">
         ${campiFiltroComuni('ft', filtriTransazioni)}
         <div><label for="ft-metodo">Metodo</label><select id="ft-metodo" name="metodo"><option value="">Tutti</option>
           ${Object.entries(NOMI_METODO).map(([v, n]) => `<option value="${v}" ${v === filtriTransazioni.metodo ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div><label for="ft-min">Importo da €</label><input id="ft-min" name="importo_min" type="number" step="0.01" min="0" value="${esc(filtriTransazioni.importo_min || '')}"></div>
         <div><label for="ft-max">Importo fino a €</label><input id="ft-max" name="importo_max" type="number" step="0.01" min="0" value="${esc(filtriTransazioni.importo_max || '')}"></div>
-        <div class="pulsanti-filtro"><button type="submit">🔎 Filtra</button>
-          <button type="button" class="secondario" id="azzera-transazioni" ${nT ? '' : 'disabled'}>Azzera</button></div>
+        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-transazioni" ${nT ? '' : 'disabled'}>✖ Azzera filtri</button></div>
       </form>
-      ${transazioni.length === 0 ? '<p class="tenue">Nessuna transazione con questi filtri.</p>' : `
+      <p class="totale-risultati" id="totale-transazioni"><strong>${trans.trovate}</strong> ${trans.trovate === 1 ? 'transazione' : 'transazioni'}
+        · incasso approvato <strong>${euro(trans.incasso)}</strong></p>
+      ${trans.righe.length === 0 ? '<p class="tenue">Nessuna transazione con questi filtri.</p>' : `
       <table><thead><tr><th>#</th><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Metodo</th><th>Esito</th><th class="num">Importo</th></tr></thead><tbody>
-      ${transazioni.map((p) => `<tr><td>${p.id}</td><td>${esc(dataItaliana(p.created_at))}</td><td>${esc(p.created_at.slice(11, 16))}</td>
+      ${trans.righe.map((p) => `<tr><td>${p.id}</td><td>${esc(dataItaliana(p.created_at))}</td><td>${esc(p.created_at.slice(11, 16))}</td>
         <td>${p.tavolo}</td><td>${esc(NOMI_MODO[p.mode])}</td>
         <td>${esc(p.metodo)}</td><td>${{ approvato: '✅ Approvato', rifiutato: '❌ Rifiutato', in_attesa: '⏳ In attesa' }[p.status]}</td><td class="num">${euro(p.amount)}</td></tr>`).join('')}
-      </tbody></table>`}</div>
-    <div class="carta"><h3>Registro operazioni ${nR ? `(${registro.length} trovate, max 100)` : '(ultime 100)'}</h3>
+      </tbody></table>`}
+      ${htmlPagine(trans, 'transazioni', filtriTransazioni)}</div>
+    <div class="carta"><h3>Registro operazioni</h3>
       <form id="form-filtri-registro" class="filtri">
         ${campiFiltroComuni('fr', filtriRegistro)}
-        <div class="pulsanti-filtro"><button type="submit">🔎 Filtra</button>
-          <button type="button" class="secondario" id="azzera-registro" ${nR ? '' : 'disabled'}>Azzera</button></div>
+        <div class="pulsanti-filtro"><button type="button" class="secondario" id="azzera-registro" ${nR ? '' : 'disabled'}>✖ Azzera filtri</button></div>
       </form>
-      <p class="tenue piccolo">Il filtro "Modalità di conto" mostra le operazioni dei tavoli il cui conto è stato fatto in quel modo.</p>
-      ${registro.length === 0 ? '<p class="tenue">Nessuna operazione con questi filtri.</p>' : `
+      <p class="tenue piccolo">I risultati si aggiornano da soli quando cambi un filtro. "Modalità di conto" mostra le operazioni dei tavoli il cui conto è stato fatto in quel modo.</p>
+      <p class="totale-risultati" id="totale-registro"><strong>${reg.trovate}</strong> ${reg.trovate === 1 ? 'operazione' : 'operazioni'}</p>
+      ${reg.righe.length === 0 ? '<p class="tenue">Nessuna operazione con questi filtri.</p>' : `
       <table><thead><tr><th>Data</th><th>Ora</th><th>Tavolo</th><th>Modalità</th><th>Chi</th><th>Operazione</th><th>Dettagli</th></tr></thead><tbody>
-      ${registro.map((r) => `<tr><td>${esc(dataItaliana(r.created_at))}</td><td>${esc(r.created_at.slice(11, 16))}</td>
+      ${reg.righe.map((r) => `<tr><td>${esc(dataItaliana(r.created_at))}</td><td>${esc(r.created_at.slice(11, 16))}</td>
         <td>${r.tavolo || '—'}</td><td>${r.mode ? esc(NOMI_MODO[r.mode]) : '—'}</td>
         <td>${esc(r.actor)}</td><td>${esc(r.action.replace(/_/g, ' '))}</td><td>${esc(r.details)}</td></tr>`).join('')}
-      </tbody></table>`}</div>`;
+      </tbody></table>`}
+      ${htmlPagine(reg, 'registro', filtriRegistro)}</div>`;
 
-  document.getElementById('form-filtri-transazioni').onsubmit = (e) => { e.preventDefault(); leggiFiltri(e.target, filtriTransazioni); disegna(); };
-  document.getElementById('form-filtri-registro').onsubmit = (e) => { e.preventDefault(); leggiFiltri(e.target, filtriRegistro); disegna(); };
+  // Filtro automatico: appena un campo cambia, si rifà la ricerca (dalla pagina 1)
+  const collega = (idForm, filtri, tipo) => {
+    const form = document.getElementById(idForm);
+    form.onsubmit = (e) => e.preventDefault();
+    form.onchange = () => { leggiFiltri(form, filtri); disegna(); };
+    form.querySelectorAll('[data-periodo]').forEach((b) => b.onclick = () => {
+      const [dal, al] = PERIODI_RAPIDI[b.dataset.periodo][1]();
+      form.elements.data_da.value = dal;
+      form.elements.data_a.value = al;
+      leggiFiltri(form, filtri);
+      disegna();
+    });
+    contenuto.querySelectorAll(`[data-pagina-${tipo}]`).forEach((b) => b.onclick = () => {
+      filtri.pagina = b.getAttribute(`data-pagina-${tipo}`);
+      disegna();
+    });
+  };
+  collega('form-filtri-transazioni', filtriTransazioni, 'transazioni');
+  collega('form-filtri-registro', filtriRegistro, 'registro');
   document.getElementById('azzera-transazioni').onclick = () => { leggiFiltri(document.createElement('form'), filtriTransazioni); disegna(); };
   document.getElementById('azzera-registro').onclick = () => { leggiFiltri(document.createElement('form'), filtriRegistro); disegna(); };
 }
