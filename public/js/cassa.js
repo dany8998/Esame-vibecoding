@@ -159,6 +159,12 @@ function disegna() {
 // ------------------------------------------------------------
 // SCHEDA TAVOLI (dashboard)
 // ------------------------------------------------------------
+// Etichette lampeggianti delle richieste dei clienti: "cameriere,conto"
+function htmlRichieste(elenco) {
+  if (!elenco) return '';
+  return elenco.split(',').map((k) =>
+    `<div class="richiesta-tavolo">${k === 'conto' ? '💳 Chiede il conto' : '🙋 Chiama il cameriere'}</div>`).join('');
+}
 async function disegnaTavoli() {
   const tavoli = await api('/api/cassa/tavoli');
   const conta = { libero: 0, aperta: 0, in_pagamento: 0 };
@@ -178,7 +184,8 @@ async function disegnaTavoli() {
         <div>Codice <strong>${t.code}</strong></div>
         <div>${t.orders_enabled ? '📲 Ordini abilitati' : '⛔ Ordini bloccati'}</div>
         <div>👥 ${t.clienti} ${t.clienti === 1 ? "cliente" : "clienti"} · 🧾 ${t.righe_aperte} righe in corso</div>
-        <div><strong>${euro(t.totale)}</strong></div>`;
+        <div><strong>${euro(t.totale)}</strong></div>
+        ${htmlRichieste(t.richieste)}`;
     }
     html += `<button class="tavolo ${stato}" data-tavolo="${t.id}" data-sessione="${t.session_id || ''}">
         <h3>Tavolo ${t.number}</h3><div class="tenue piccolo">${t.seats} posti</div>${info}</button>`;
@@ -213,6 +220,9 @@ async function disegnaDettaglioTavolo() {
 
   let html = `
     <div class="riga"><button class="secondario" id="btn-indietro">← Mappa tavoli</button></div>
+    ${d.richieste.map((q) => `<div class="avviso attesa riga"><strong>${q.kind === 'conto' ? '💳 Il cliente chiede il conto' : '🙋 Il cliente chiama il cameriere'}</strong>
+      <span class="piccolo">${esc(q.cliente)} · alle ${esc(q.created_at.slice(11, 16))}</span><span class="spazio"></span>
+      <button class="piccolo" data-richiesta-fatta="${q.id}">✓ Fatto</button></div>`).join('')}
     ${!s.orders_enabled && s.status === 'aperta' ? '<div class="avviso info">⛔ Ordinazioni <strong>bloccate</strong>: i clienti vedono un avviso di attesa e non possono inviare ordini.</div>' : ''}
     <h2 style="margin-top:1rem">Tavolo ${s.table_number}</h2>
     <div class="griglia" style="grid-template-columns: 1fr 2fr">
@@ -260,6 +270,11 @@ async function disegnaDettaglioTavolo() {
   contenuto.innerHTML = html;
 
   // --- eventi ---
+  contenuto.querySelectorAll('[data-richiesta-fatta]').forEach((b) => b.onclick = () => prova(async () => {
+    await api('/api/cassa/richieste/' + b.dataset.richiestaFatta, 'PATCH');
+    toast('Richiesta segnata come gestita');
+    controllaNovita();
+  }));
   document.getElementById('btn-indietro').onclick = () => vaiAScheda('tavoli');
   document.getElementById('btn-copia-link').onclick = async () => {
     try {
@@ -527,8 +542,9 @@ async function disegnaComande() {
   const parametri = new URLSearchParams();
   if (repartoComande) parametri.set('reparto', repartoComande);
   if (tavoloComande) parametri.set('tavolo', tavoloComande);
-  const [righe, tavoli] = await Promise.all([api('/api/cassa/comande?' + parametri), api('/api/cassa/tavoli')]);
+  const [righe, tavoli, menu] = await Promise.all([api('/api/cassa/comande?' + parametri), api('/api/cassa/tavoli'), api('/api/cassa/prodotti')]);
   const tavoliAperti = tavoli.filter((t) => t.status);
+  const esauriti = menu.prodotti.filter((p) => !p.available);
   // Raggruppiamo le righe per ticket
   const tickets = new Map();
   for (const r of righe) {
@@ -544,8 +560,13 @@ async function disegnaComande() {
     <select id="filtro-tavolo" style="width:auto">
       <option value="">Tutti i tavoli (vista globale)</option>
       ${tavoliAperti.map((t) => `<option value="${t.number}" ${String(t.number) === tavoloComande ? 'selected' : ''}>Tavolo ${t.number}</option>`).join('')}
-    </select></div>`;
-  if (!tickets.size) html += htmlVuoto('🧑‍🍳', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
+    </select></div>
+    <div class="carta esauriti" style="margin-top:0.8rem"><strong>🚫 Esauriti:</strong>
+      ${esauriti.length ? esauriti.map((p) => `<span class="caratteristica">${esc(p.name_it)}
+        <button class="link piccolo" data-disponibile="${p.id}" title="Rimetti disponibile">↩ Rimetti disponibile</button></span>`).join('')
+        : '<span class="tenue piccolo">nessuno. Se un piatto finisce, premi "🚫 Esaurito" accanto alla riga: i clienti lo vedranno in grigio.</span>'}
+    </div>`;
+  if (!tickets.size) html += htmlVuoto('🍃', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
     const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
@@ -560,7 +581,9 @@ async function disegnaComande() {
         <span class="timer" title="Arrivata alle ${esc(t.ora.slice(11, 16))}">${ritardo ? '⚠️' : '⏱️'} ${minuti} min${ritardo ? ' · IN RITARDO' : ''}</span></div>
       ${t.righe.map((r) => `<div class="voce">
           <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}
-            <div class="tenue piccolo">👤 ${esc(r.cliente)} · ${etichettaStampa(r.esito_stampa)}</div></div>
+            <div class="tenue piccolo">👤 ${esc(r.cliente)} · ${etichettaStampa(r.esito_stampa)}
+              ${r.product_id && !esauriti.some((p) => p.id === r.product_id)
+                ? `· <button class="link piccolo" data-esaurito="${r.product_id}" data-nome="${esc(r.product_name)}" title="Il piatto è finito: i clienti non possono più ordinarlo">🚫 Esaurito</button>` : ''}</div></div>
           <div class="riga">${etichettaStato(r.status)}
             <button class="piccolo secondario" data-riga="${r.id}" data-nuovo="${PROSSIMO[r.status]}">${AZIONE[r.status]}</button></div>
         </div>`).join('')}
@@ -577,6 +600,15 @@ async function disegnaComande() {
     api(`/api/cassa/righe/${b.dataset.riga}/stato`, 'PATCH', { status: b.dataset.nuovo })));
   contenuto.querySelectorAll('[data-avvia-ticket]').forEach((b) => b.onclick = () => prova(() =>
     api(`/api/cassa/ticket/${b.dataset.avviaTicket}/avvia`, 'POST')));
+  // Prodotto esaurito con un clic (e di nuovo disponibile)
+  contenuto.querySelectorAll('[data-esaurito]').forEach((b) => b.onclick = () => prova(async () => {
+    await api(`/api/cassa/prodotti/${b.dataset.esaurito}/disponibile`, 'PATCH', { available: false });
+    toast(`${b.dataset.nome}: segnato come esaurito`, 'avviso');
+  }));
+  contenuto.querySelectorAll('[data-disponibile]').forEach((b) => b.onclick = () => prova(async () => {
+    await api(`/api/cassa/prodotti/${b.dataset.disponibile}/disponibile`, 'PATCH', { available: true });
+    toast('Di nuovo disponibile');
+  }));
 }
 
 // ------------------------------------------------------------
@@ -629,7 +661,8 @@ async function disegnaProdotti() {
       <table><thead><tr><th>Nome IT</th><th>Nome EN</th><th class="num">Prezzo</th><th>Disponibile</th><th></th></tr></thead><tbody>
       ${lista.map((p) => `<tr><td>${esc(p.name_it)}${p.gluten_free ? ' <span class="caratteristica">🌾 Senza glutine</span>' : ''}${p.spicy ? ' <span class="caratteristica">🌶️ Piccante</span>' : ''}<br>
         <small class="tenue">⚠️ Allergeni: ${p.allergens ? esc(p.allergens.split(',').map((a) => NOMI_ALLERGENI[a] || a).join(', ')) : 'nessuno'}</small><br><small class="tenue">${esc(p.description_it)}</small></td>
-        <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 No'}</td>
+        <td>${esc(p.name_en)}</td><td class="num">${euro(p.price)}</td><td>${p.available ? '✅ Sì' : '🚫 Esaurito'}<br>
+          <button class="link piccolo" data-disp="${p.id}" data-valore="${p.available ? '0' : '1'}">${p.available ? 'Segna esaurito' : 'Rimetti disponibile'}</button></td>
         <td><button class="piccolo secondario" data-modifica="${p.id}">Modifica</button>
             <button class="piccolo pericolo" data-elimina="${p.id}">Elimina</button></td></tr>`).join('')}
       </tbody></table></div>`;
@@ -684,6 +717,8 @@ async function disegnaProdotti() {
     };
   };
   document.getElementById('btn-nuovo').onclick = () => apriForm();
+  contenuto.querySelectorAll('[data-disp]').forEach((b) => b.onclick = () => prova(() =>
+    api(`/api/cassa/prodotti/${b.dataset.disp}/disponibile`, 'PATCH', { available: b.dataset.valore === '1' })));
   contenuto.querySelectorAll('[data-modifica]').forEach((b) => b.onclick = () => apriForm(prodotti.find((p) => p.id === Number(b.dataset.modifica))));
   contenuto.querySelectorAll('[data-elimina]').forEach((b) => b.onclick = () => prova(async () => {
     if (!(await conferma({ titolo: 'Eliminare il prodotto dal menù?', testo: 'I clienti non lo vedranno più. Gli ordini già fatti restano nello storico.', ok: 'Elimina', pericolo: true }))) return;
@@ -740,6 +775,111 @@ function htmlClassifica(piatti, mostraReparto) {
     </div>`).join('');
 }
 
+// ---- Grafico dell'andamento degli incassi (SVG disegnato a mano, senza librerie) ----
+let giorniGrafico = 7; // 7 o 30
+
+// Variazione percentuale rispetto al periodo precedente, con freccia e colore
+function htmlVariazione(ora, prima, formato) {
+  if (!prima && !ora) return '<span class="variazione pari">= come il periodo prima</span>';
+  if (!prima) return '<span class="variazione su">▲ nuovo (prima: 0)</span>';
+  const perc = Math.round(((ora - prima) / prima) * 100);
+  const classe = perc > 0 ? 'su' : perc < 0 ? 'giu' : 'pari';
+  const freccia = perc > 0 ? '▲' : perc < 0 ? '▼' : '=';
+  return `<span class="variazione ${classe}">${freccia} ${perc > 0 ? '+' : ''}${perc}% <span class="tenue">(prima: ${formato(prima)})</span></span>`;
+}
+
+// Barra con gli angoli in alto arrotondati (4px), appoggiata sull'asse
+function pathBarra(x, y, w, h) {
+  const r = Math.min(4, h, w / 2);
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}
+
+function htmlGrafico(a) {
+  const L = 720, H = 230, sx = 52, dx = 10, su = 14, giu = 28; // dimensioni e margini
+  const larghezza = L - sx - dx, altezza = H - su - giu;
+  const massimo = Math.max(...a.serie.map((g) => g.incasso));
+  // Scala "tonda" per l'asse: 0, 1/3, 2/3, massimo arrotondato
+  const passo = massimo > 0 ? Math.ceil(massimo / 3 / 10) * 10 : 10;
+  const top = passo * 3;
+  const y = (v) => su + altezza - (v / top) * altezza;
+  const banda = larghezza / a.serie.length;
+  const w = Math.min(28, banda * 0.6);
+  let svg = `<svg viewBox="0 0 ${L} ${H}" role="img" aria-label="Incasso giornaliero degli ultimi ${a.giorni} giorni">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = passo * i;
+    svg += `<line class="asse" x1="${sx}" x2="${L - dx}" y1="${y(v)}" y2="${y(v)}" ${i ? 'stroke-dasharray="2 4"' : ''}/>
+      <text x="${sx - 6}" y="${y(v) + 4}" text-anchor="end">€ ${v}</text>`;
+  }
+  a.serie.forEach((g, i) => {
+    const cx = sx + banda * i + banda / 2;
+    const h = Math.max(g.incasso > 0 ? 2 : 1, (g.incasso / top) * altezza);
+    const giorno = new Date(g.giorno + 'T12:00');
+    // Etichette dei giorni: tutte con 7 giorni, una ogni 5 con 30 (più l'ultima)
+    if (a.giorni === 7 || i % 5 === 0 || i === a.serie.length - 1) {
+      const testo = a.giorni === 7 ? giorno.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }) : giorno.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+      svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${testo}</text>`;
+    }
+    // Zona invisibile più grande della barra: rende facile il passaggio del mouse
+    svg += `<rect class="zona" x="${sx + banda * i}" y="${su}" width="${banda}" height="${altezza}" fill="transparent"
+        data-i="${i}" tabindex="0" aria-label="${dataItaliana(g.giorno)}: ${euro(g.incasso)}"></rect>
+      <path class="barra-dato ${g.incasso ? '' : 'vuota'}" data-barra="${i}" d="${pathBarra(cx - w / 2, y(0) - h, w, h)}"></path>`;
+  });
+  return svg + '</svg>';
+}
+
+async function disegnaAndamento(fine) {
+  const box = document.getElementById('box-andamento');
+  if (!box) return;
+  const a = await api(`/api/cassa/andamento?giorni=${giorniGrafico}&fine=${fine}`);
+  const p = a.precedente;
+  box.innerHTML = `
+    <div class="riga"><h3 style="margin:0">📈 Andamento degli incassi</h3><span class="spazio"></span>
+      <div class="schede" role="group" aria-label="Periodo" style="margin:0">
+        ${[7, 30].map((n) => `<button class="piccolo ${giorniGrafico === n ? 'attiva' : ''}" data-giorni="${n}" aria-pressed="${giorniGrafico === n}">Ultimi ${n} giorni</button>`).join('')}
+      </div></div>
+    <p class="tenue piccolo">Dal ${dataItaliana(a.dal)} al ${dataItaliana(a.al)}, confrontati con i ${a.giorni} giorni precedenti (${dataItaliana(p.dal)} – ${dataItaliana(p.al)}).</p>
+    <div class="tessere-confronto">
+      <div class="tessera"><div class="tenue piccolo">💶 Incasso del periodo</div><div class="valore">${euro(a.totale)}</div>${htmlVariazione(a.totale, p.totale, euro)}</div>
+      <div class="tessera"><div class="tenue piccolo">📅 Media al giorno</div><div class="valore">${euro(a.media)}</div>${htmlVariazione(a.media, p.media, euro)}</div>
+      <div class="tessera"><div class="tenue piccolo">🧾 Conti chiusi</div><div class="valore">${a.conti}</div>${htmlVariazione(a.conti, p.conti, String)}</div>
+    </div>
+    <div class="grafico-incassi" style="position:relative">${htmlGrafico(a)}<div class="suggerimento-grafico nascosto" role="status"></div></div>
+    <details><summary class="piccolo">Mostra come tabella</summary>
+      <table><thead><tr><th>Giorno</th><th class="num">Conti chiusi</th><th class="num">Incasso</th></tr></thead><tbody>
+      ${a.serie.map((g) => `<tr><td>${dataItaliana(g.giorno)}</td><td class="num">${g.conti}</td><td class="num">${euro(g.incasso)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><th>Totale</th><th class="num">${a.conti}</th><th class="num">${euro(a.totale)}</th></tr></tfoot></table>
+    </details>`;
+  box.querySelectorAll('[data-giorni]').forEach((b) => b.onclick = () => { giorniGrafico = Number(b.dataset.giorni); disegnaAndamento(fine); });
+  // Suggerimento al passaggio del mouse (o con il tasto Tab) su ogni barra
+  const grafico = box.querySelector('.grafico-incassi');
+  const suggerimento = grafico.querySelector('.suggerimento-grafico');
+  const mostra = (zona) => {
+    const g = a.serie[Number(zona.dataset.i)];
+    const giorno = new Date(g.giorno + 'T12:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    suggerimento.innerHTML = `<strong>${euro(g.incasso)}</strong> · ${g.conti} ${g.conti === 1 ? 'conto' : 'conti'}<br>${giorno}`;
+    const barra = grafico.querySelector(`[data-barra="${zona.dataset.i}"]`);
+    grafico.querySelectorAll('.evidenziata').forEach((el) => el.classList.remove('evidenziata'));
+    barra.classList.add('evidenziata');
+    const r = barra.getBoundingClientRect(), base = grafico.getBoundingClientRect();
+    suggerimento.style.left = (r.left - base.left + r.width / 2) + 'px';
+    suggerimento.style.top = (r.top - base.top - 4) + 'px';
+    suggerimento.classList.remove('nascosto');
+  };
+  const nascondi = () => { suggerimento.classList.add('nascosto'); grafico.querySelectorAll('.evidenziata').forEach((el) => el.classList.remove('evidenziata')); };
+  grafico.querySelectorAll('.zona').forEach((z) => {
+    z.addEventListener('mouseenter', () => mostra(z));
+    z.addEventListener('focus', () => mostra(z));
+    z.addEventListener('mouseleave', nascondi);
+    z.addEventListener('blur', nascondi);
+  });
+}
+
+// Stelline per la media delle valutazioni (es. 4,3 -> ★★★★☆)
+function htmlStelle(media) {
+  const piene = Math.round(media);
+  return `<span class="stelle-media" aria-label="${media} su 5">${'★'.repeat(piene)}${'☆'.repeat(5 - piene)}</span>`;
+}
+
 async function disegnaRiepilogo() {
   const r = await api('/api/cassa/riepilogo' + (dataRiepilogo ? '?data=' + dataRiepilogo : ''));
   dataRiepilogo = r.data;
@@ -782,7 +922,16 @@ async function disegnaRiepilogo() {
         ${r.per_reparto.map((d) => `<tr><td style="white-space:nowrap">${ICONE_REPARTO[d.code] || ''} ${esc(d.reparto)}</td><td class="num">${d.quantita}</td>
           <td class="num">${euro(d.importo)}</td><td>${d.top[0] ? esc(d.top[0].nome) : '<span class="tenue">—</span>'}</td></tr>`).join('')}
         </tbody></table>
-      </div>`;
+      </div>
+    <div class="carta" id="box-andamento">${htmlCaricamento('Carico il grafico...')}</div>
+    <div class="carta"><h3>⭐ Valutazioni dei clienti</h3>
+      ${r.valutazioni.length ? `<table><thead><tr><th>Piatto</th><th>Media</th><th class="num">Voti</th></tr></thead><tbody>
+        ${r.valutazioni.map((v) => `<tr><td>${esc(v.nome)}</td><td>${htmlStelle(v.media)} <strong>${String(v.media).replace('.', ',')}</strong></td>
+          <td class="num">${v.numero}</td></tr>`).join('')}</tbody></table>
+        <p class="tenue piccolo">I clienti votano da 1 a 5 stelle i piatti già consegnati, dalla scheda "Mio riepilogo".</p>`
+        : htmlVuoto('⭐', 'Nessuna valutazione in questo giorno', 'I clienti possono votare i piatti consegnati dalla scheda "Mio riepilogo".')}
+    </div>`;
+  disegnaAndamento(r.data);
   document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
   contenuto.querySelectorAll('[data-top]').forEach((b) => b.onclick = () => { repartoTop = b.dataset.top; disegna(); });
 }
@@ -988,6 +1137,26 @@ async function controllaNovita() {
   }
   ticketVisti = new Set(ticket.keys());
   prontiVisti = new Set(pronti.map((r) => r.id));
+  await controllaRichieste();
+}
+
+// Richieste dei clienti (cameriere / conto): avviso, suono e badge sulla scheda Tavoli
+let richiesteViste = null;
+async function controllaRichieste() {
+  let richieste;
+  try { richieste = await api('/api/cassa/richieste'); } catch { return; }
+  const badge = document.getElementById('badge-tavoli');
+  badge.textContent = richieste.length;
+  badge.classList.toggle('nascosto', richieste.length === 0);
+  if (richiesteViste) {
+    const nuove = richieste.filter((r) => !richiesteViste.has(r.id));
+    nuove.forEach((r) => toast(`Tavolo ${r.tavolo}: ${r.kind === 'conto' ? '💳 chiede il conto' : '🙋 chiama il cameriere'}`, 'avviso'));
+    if (nuove.length) {
+      suona(SUONO_PRONTO);
+      if (schedaAttiva === 'tavoli') disegna();
+    }
+  }
+  richiesteViste = new Set(richieste.map((r) => r.id));
 }
 setInterval(controllaNovita, 8000);
 

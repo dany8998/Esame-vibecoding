@@ -12,3 +12,5 @@ database/linfa.db
 database/linfa.db-*
 # Copie di sicurezza del database (npm run backup)
 backup/
+# Email simulate del recupero password (non vengono inviate davvero)
+email-simulate/

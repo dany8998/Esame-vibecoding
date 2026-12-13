@@ -3,6 +3,9 @@
 // Tutte le rotte iniziano con /api/cliente
 // ---------------------------------------------------------------
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { ErroreApp, gestisci, registra, registraStato, inCentesimi, inEuro } = require('../utils');
@@ -57,6 +60,53 @@ router.post('/logout', (req, res) => {
   delete req.session.customerId;
   res.json({ ok: true });
 });
+
+// ---------------- RECUPERO PASSWORD (SIMULATO) ----------------
+// Un ristorante vero manderebbe un'email con un link. Qui l'email è SIMULATA:
+// il testo viene salvato in un file nella cartella email-simulate/ e il link
+// viene mostrato direttamente nella pagina. Nessuna email parte davvero.
+const CARTELLA_EMAIL = path.join(__dirname, '..', '..', 'email-simulate');
+// Nel database salviamo solo l'"impronta" (hash SHA-256) del codice, mai il codice vero
+const impronta = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+router.post('/password-dimenticata', gestisci(async (req, res) => {
+  const email = String(req.body.email || '').toLowerCase().trim();
+  const [cliente] = await db.query('SELECT id, first_name FROM customers WHERE email = ?', [email]);
+  // Risposta uguale anche se l'email non esiste: così nessuno scopre chi è registrato
+  const risposta = { ok: true, simulata: true, link: null };
+  if (cliente) {
+    const token = crypto.randomBytes(24).toString('hex');
+    await db.query(
+      "INSERT INTO password_resets (customer_id, token, expires_at) VALUES (?, ?, datetime('now', 'localtime', '+30 minutes'))",
+      [cliente.id, impronta(token)]);
+    const link = `${req.protocol}://${req.get('host')}/?reset=${token}`;
+    const testo = `EMAIL SIMULATA (non è stata inviata davvero)\nA: ${email}\nOggetto: LINFA - Reimposta la password\n\n` +
+      `Ciao ${cliente.first_name},\nper scegliere una nuova password apri questo link entro 30 minuti:\n${link}\n\n` +
+      'Se non hai chiesto tu il cambio, ignora questo messaggio.\n';
+    fs.mkdirSync(CARTELLA_EMAIL, { recursive: true });
+    fs.writeFileSync(path.join(CARTELLA_EMAIL, `${Date.now()}-reset-cliente-${cliente.id}.txt`), testo);
+    await registra(`cliente #${cliente.id}`, 'richiesta_reset_password', 'email simulata');
+    risposta.link = link;
+  }
+  res.json(risposta);
+}));
+
+router.post('/password-reset', gestisci(async (req, res) => {
+  const token = String(req.body.token || '');
+  const password = String(req.body.password || '');
+  if (password.length < 8) throw new ErroreApp(400, 'La password deve avere almeno 8 caratteri', 'PASSWORD_CORTA');
+  const [r] = await db.query(
+    `SELECT id, customer_id FROM password_resets
+      WHERE token = ? AND used_at IS NULL AND expires_at >= datetime('now', 'localtime')`, [impronta(token)]);
+  if (!r) throw new ErroreApp(400, 'Link scaduto o già usato: chiedine uno nuovo', 'RESET_NON_VALIDO');
+  const hash = await bcrypt.hash(password, 10);
+  await db.transaction(async (conn) => {
+    await conn.query('UPDATE customers SET password_hash = ? WHERE id = ?', [hash, r.customer_id]);
+    await conn.query("UPDATE password_resets SET used_at = datetime('now', 'localtime') WHERE customer_id = ? AND used_at IS NULL", [r.customer_id]);
+    await registra(`cliente #${r.customer_id}`, 'reset_password', '', conn);
+  });
+  res.json({ ok: true });
+}));
 
 // Da qui in poi serve essere loggati
 router.use(richiediCliente);
@@ -117,10 +167,9 @@ router.get('/menu', gestisci(async (req, res) => {
   const lang = req.query.lang === 'en' ? 'en' : 'it';
   const reparti = await db.query('SELECT id, code, name_it, name_en FROM departments ORDER BY id');
   const prodotti = await db.query(
-    `SELECT p.id, p.department_id, p.price, p.gluten_free, p.spicy, p.allergens, p.image, t.name, t.description
+    `SELECT p.id, p.department_id, p.price, p.available, p.gluten_free, p.spicy, p.allergens, p.image, t.name, t.description
        FROM products p
        JOIN product_translations t ON t.product_id = p.id AND t.lang = ?
-      WHERE p.available = TRUE
       ORDER BY p.department_id, p.sort_order, p.id`, [lang]);
 
   res.json(reparti.map((r) => ({
@@ -193,10 +242,12 @@ router.get('/riepilogo', gestisci(async (req, res) => {
   if (!tavolo) return res.json({ righe: [], totale: 0 });
   const righe = await db.query(
     `SELECT oi.id, oi.product_id, oi.product_name, oi.unit_price, oi.quantity, oi.note, oi.status, o.created_at,
-            t.name AS name_tradotto
+            t.name AS name_tradotto, v.stars AS stelle, p.available AS disponibile
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        LEFT JOIN product_translations t ON t.product_id = oi.product_id AND t.lang = ?
+       LEFT JOIN ratings v ON v.order_item_id = oi.id
+       LEFT JOIN products p ON p.id = oi.product_id
       WHERE o.session_id = ? AND o.customer_id = ?
       ORDER BY oi.id`, [req.query.lang === 'en' ? 'en' : 'it', tavolo.session_id, req.session.customerId]);
   const totale = righe.filter((r) => r.status !== 'annullato')
@@ -270,6 +321,94 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
     await accodaVariazione(conn, r.id, `ANNULLATO (${r.quantity} x)`);
     await registra(`cliente #${req.session.customerId}`, 'annullo_riga', `riga #${r.id}`, conn, { riga: r.id });
   });
+  res.json({ ok: true });
+}));
+
+// ---------------- CHIAMA IL CAMERIERE / CHIEDI IL CONTO ----------------
+
+// Le mie richieste ancora aperte (per mostrare "Richiesta inviata")
+router.get('/richieste', gestisci(async (req, res) => {
+  const tavolo = await tavoloDelCliente(req.session.customerId);
+  if (!tavolo) return res.json([]);
+  res.json(await db.query(
+    "SELECT id, kind, created_at FROM table_requests WHERE session_id = ? AND status = 'aperta' ORDER BY id",
+    [tavolo.session_id]));
+}));
+
+// { kind: 'cameriere' | 'conto' }
+router.post('/richieste', gestisci(async (req, res) => {
+  const kind = req.body.kind === 'conto' ? 'conto' : 'cameriere';
+  const tavolo = await tavoloDelCliente(req.session.customerId);
+  if (!tavolo) throw new ErroreApp(400, 'Prima inserisci il codice del tavolo', 'NESSUN_TAVOLO');
+  // Se il tavolo ha già una richiesta uguale aperta non ne creiamo un'altra
+  const [giaAperta] = await db.query(
+    "SELECT id FROM table_requests WHERE session_id = ? AND kind = ? AND status = 'aperta'", [tavolo.session_id, kind]);
+  if (giaAperta) return res.json({ ok: true, gia_inviata: true });
+  await db.query('INSERT INTO table_requests (session_id, customer_id, kind) VALUES (?, ?, ?)',
+    [tavolo.session_id, req.session.customerId, kind]);
+  await registra(`cliente #${req.session.customerId}`, kind === 'conto' ? 'richiesta_conto' : 'chiamata_cameriere',
+    `tavolo ${tavolo.table_number}`, null, { sessione: tavolo.session_id });
+  res.status(201).json({ ok: true });
+}));
+
+// ---------------- VALUTAZIONE DEI PIATTI ----------------
+
+// { order_item_id, stars: 1..5 } solo per le MIE righe già consegnate. Si può cambiare il voto.
+router.post('/valutazioni', gestisci(async (req, res) => {
+  const stelle = parseInt(req.body.stars, 10);
+  if (!(stelle >= 1 && stelle <= 5)) throw new ErroreApp(400, 'Scegli da 1 a 5 stelle', 'VOTO_NON_VALIDO');
+  const [riga] = await db.query(
+    `SELECT oi.id, oi.product_id, oi.status FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE oi.id = ? AND o.customer_id = ?`, [req.body.order_item_id, req.session.customerId]);
+  if (!riga) throw new ErroreApp(404, 'Riga non trovata', 'RIGA_NON_TROVATA');
+  if (riga.status !== 'consegnato') throw new ErroreApp(400, 'Puoi valutare un piatto dopo averlo ricevuto', 'NON_CONSEGNATO');
+  await db.query(
+    `INSERT INTO ratings (order_item_id, customer_id, product_id, stars) VALUES (?, ?, ?, ?)
+     ON CONFLICT (order_item_id) DO UPDATE SET stars = excluded.stars`,
+    [riga.id, req.session.customerId, riga.product_id, stelle]);
+  res.json({ ok: true });
+}));
+
+// ---------------- PROFILO ----------------
+
+// Dati personali + storico delle visite (tavolo, data, quanto ho speso io)
+router.get('/profilo', gestisci(async (req, res) => {
+  const [c] = await db.query(
+    'SELECT first_name, last_name, email, created_at FROM customers WHERE id = ?', [req.session.customerId]);
+  const visite = await db.query(
+    `SELECT s.id, rt.number AS tavolo, s.opened_at, s.status,
+            (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+              WHERE o.session_id = s.id AND o.customer_id = m.customer_id AND oi.status <> 'annullato') AS speso,
+            (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+              WHERE o.session_id = s.id AND o.customer_id = m.customer_id AND oi.status <> 'annullato') AS piatti
+       FROM table_members m
+       JOIN table_sessions s ON s.id = m.session_id
+       JOIN restaurant_tables rt ON rt.id = s.table_id
+      WHERE m.customer_id = ?
+      ORDER BY s.opened_at DESC LIMIT 20`, [req.session.customerId]);
+  for (const v of visite) v.speso = inEuro(inCentesimi(v.speso));
+  res.json({ cliente: c, visite });
+}));
+
+router.patch('/profilo', gestisci(async (req, res) => {
+  const nome = String(req.body.first_name || '').trim().slice(0, 60);
+  const cognome = String(req.body.last_name || '').trim().slice(0, 60);
+  if (!nome || !cognome) throw new ErroreApp(400, 'Compila tutti i campi', 'CAMPI_MANCANTI');
+  await db.query('UPDATE customers SET first_name = ?, last_name = ? WHERE id = ?', [nome, cognome, req.session.customerId]);
+  res.json({ ok: true });
+}));
+
+// Cambio password: serve quella attuale
+router.patch('/password', gestisci(async (req, res) => {
+  const attuale = String(req.body.current || '');
+  const nuova = String(req.body.password || '');
+  const [c] = await db.query('SELECT password_hash FROM customers WHERE id = ?', [req.session.customerId]);
+  if (!(await bcrypt.compare(attuale, c.password_hash))) {
+    throw new ErroreApp(400, 'La password attuale non è corretta', 'PASSWORD_ATTUALE_ERRATA');
+  }
+  if (nuova.length < 8) throw new ErroreApp(400, 'La password deve avere almeno 8 caratteri', 'PASSWORD_CORTA');
+  await db.query('UPDATE customers SET password_hash = ? WHERE id = ?', [await bcrypt.hash(nuova, 10), req.session.customerId]);
+  await registra(`cliente #${req.session.customerId}`, 'cambio_password', '');
   res.json({ ok: true });
 }));
 

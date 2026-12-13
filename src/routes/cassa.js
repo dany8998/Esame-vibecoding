@@ -65,7 +65,9 @@ router.get('/tavoli', gestisci(async (req, res) => {
                FROM order_items oi JOIN orders o ON o.id = oi.order_id
               WHERE o.session_id = s.id AND oi.status <> 'annullato') AS totale,
             (SELECT COUNT(*) FROM order_items oi JOIN orders o ON o.id = oi.order_id
-              WHERE o.session_id = s.id AND oi.status IN ('ricevuto','in_preparazione','pronto')) AS righe_aperte
+              WHERE o.session_id = s.id AND oi.status IN ('ricevuto','in_preparazione','pronto')) AS righe_aperte,
+            (SELECT GROUP_CONCAT(DISTINCT r.kind) FROM table_requests r
+              WHERE r.session_id = s.id AND r.status = 'aperta') AS richieste
        FROM restaurant_tables rt
        LEFT JOIN table_sessions s ON s.table_id = rt.id AND s.status <> 'chiusa'
       ORDER BY rt.number`);
@@ -126,8 +128,14 @@ router.get('/sessioni/:id', gestisci(async (req, res) => {
   const link = `${req.protocol}://${req.get('host')}/?t=${s.code}`;
   const qr = await QRCode.toDataURL(link, { margin: 1, width: 220 });
 
+  // Richieste ancora aperte (cameriere / conto) fatte dai clienti di questo tavolo
+  const richieste = await db.query(
+    `SELECT r.id, r.kind, r.created_at, c.first_name || ' ' || c.last_name AS cliente
+       FROM table_requests r JOIN customers c ON c.id = r.customer_id
+      WHERE r.session_id = ? AND r.status = 'aperta' ORDER BY r.id`, [s.id]);
+
   const { totale } = await conto.totaliSessione(db.conn, s.id);
-  res.json({ sessione: s, clienti, righe, totale: inEuro(totale), conto: statoConto, link, qr });
+  res.json({ sessione: s, clienti, righe, totale: inEuro(totale), conto: statoConto, link, qr, richieste });
 }));
 
 // Chiude un tavolo aperto per sbaglio o dove nessuno ha ordinato
@@ -151,7 +159,7 @@ router.get('/comande', gestisci(async (req, res) => {
   const reparto = parseInt(req.query.reparto, 10) || null;
   const tavolo = parseInt(req.query.tavolo, 10) || null;
   const righe = await db.query(
-    `SELECT oi.id, oi.ticket_id, oi.product_name, oi.quantity, oi.note, oi.status, oi.department_id,
+    `SELECT oi.id, oi.ticket_id, oi.product_id, oi.product_name, oi.quantity, oi.note, oi.status, oi.department_id,
             d.name_it AS reparto, rt.number AS tavolo, pt.created_at,
             c.first_name || ' ' || c.last_name AS cliente,
             (SELECT q.status FROM print_queue q WHERE q.ticket_id = oi.ticket_id AND q.kind = 'comanda' ORDER BY q.id DESC LIMIT 1) AS esito_stampa
@@ -167,6 +175,33 @@ router.get('/comande', gestisci(async (req, res) => {
         AND (? IS NULL OR rt.number = ?)
       ORDER BY pt.id, oi.id`, [reparto, reparto, tavolo, tavolo]);
   res.json(righe);
+}));
+
+// ---------------- RICHIESTE DAI TAVOLI ----------------
+
+// Richieste aperte di tutti i tavoli (la cassa le controlla ogni pochi secondi)
+router.get('/richieste', gestisci(async (req, res) => {
+  const richieste = await db.query(
+    `SELECT r.id, r.kind, r.created_at, r.session_id, rt.number AS tavolo,
+            c.first_name || ' ' || c.last_name AS cliente
+       FROM table_requests r
+       JOIN table_sessions s ON s.id = r.session_id
+       JOIN restaurant_tables rt ON rt.id = s.table_id
+       JOIN customers c ON c.id = r.customer_id
+      WHERE r.status = 'aperta' AND s.status <> 'chiusa'
+      ORDER BY r.id`);
+  res.json(richieste);
+}));
+
+// Segna una richiesta come gestita ("Fatto")
+router.patch('/richieste/:id', gestisci(async (req, res) => {
+  const ris = await db.query(
+    "UPDATE table_requests SET status = 'gestita', handled_at = datetime('now', 'localtime') WHERE id = ? AND status = 'aperta'",
+    [req.params.id]);
+  if (!ris.affectedRows) throw new ErroreApp(404, 'Richiesta non trovata o già gestita');
+  const [r] = await db.query('SELECT session_id, kind FROM table_requests WHERE id = ?', [req.params.id]);
+  await registra('cassa', 'richiesta_gestita', r.kind === 'conto' ? 'richiesta del conto' : 'chiamata cameriere', null, { sessione: r.session_id });
+  res.json({ ok: true });
 }));
 
 // Passaggi di stato consentiti per una riga
@@ -393,6 +428,17 @@ router.put('/prodotti/:id', gestisci(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Prodotto esaurito / di nuovo disponibile con un clic: { available: false }
+// Un prodotto esaurito resta nel menù del cliente, ma in grigio e non si può ordinare.
+router.patch('/prodotti/:id/disponibile', gestisci(async (req, res) => {
+  const disponibile = req.body.available === true;
+  const ris = await db.query('UPDATE products SET available = ? WHERE id = ?', [disponibile, req.params.id]);
+  if (!ris.affectedRows) throw new ErroreApp(404, 'Prodotto non trovato');
+  const [p] = await db.query("SELECT name FROM product_translations WHERE product_id = ? AND lang = 'it'", [req.params.id]);
+  await registra('cassa', disponibile ? 'prodotto_disponibile' : 'prodotto_esaurito', p ? p.name : `prodotto #${req.params.id}`);
+  res.json({ ok: true });
+}));
+
 router.delete('/prodotti/:id', gestisci(async (req, res) => {
   // Le righe d'ordine già fatte conservano nome e prezzo (snapshot), quindi si può eliminare
   await db.query('DELETE FROM products WHERE id = ?', [req.params.id]);
@@ -595,6 +641,16 @@ router.get('/riepilogo', gestisci(async (req, res) => {
     };
   });
 
+  // Valutazioni dei clienti per i piatti ordinati in questa giornata
+  const valutazioni = await db.query(
+    `SELECT oi.product_name AS nome, ROUND(AVG(v.stars), 1) AS media, COUNT(*) AS numero
+       FROM ratings v
+       JOIN order_items oi ON oi.id = v.order_item_id
+       JOIN orders o ON o.id = oi.order_id
+      WHERE date(o.created_at) = ?
+      GROUP BY oi.product_name
+      ORDER BY media DESC, numero DESC, nome`, [data]);
+
   res.json({
     data,
     incasso: inEuro(incasso),
@@ -604,7 +660,52 @@ router.get('/riepilogo', gestisci(async (req, res) => {
     scontrino_medio: conti ? inEuro(inCentesimi(totale_conti) / conti) : 0, // media dei conti chiusi
     per_metodo: perMetodo,
     top,
-    per_reparto: perReparto
+    per_reparto: perReparto,
+    valutazioni
+  });
+}));
+
+// ---------------- ANDAMENTO DEGLI INCASSI (grafico) ----------------
+
+// ?giorni=7|30&fine=2026-12-13 -> incasso di ogni giorno + confronto con il periodo precedente
+// (es. ultimi 7 giorni contro i 7 giorni prima)
+function dataIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+router.get('/andamento', gestisci(async (req, res) => {
+  const giorni = parseInt(req.query.giorni, 10) === 30 ? 30 : 7;
+  const fine = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fine || '') ? new Date(req.query.fine + 'T12:00:00') : new Date();
+  const giorno = (n) => { const d = new Date(fine); d.setDate(d.getDate() - n); return dataIso(d); };
+  const inizio = giorno(giorni - 1);        // primo giorno del periodo
+  const inizioPrima = giorno(2 * giorni - 1); // primo giorno del periodo precedente
+  const finePrima = giorno(giorni);
+
+  // Incasso e numero di conti chiusi per ogni giorno dei due periodi
+  const incassi = await db.query(
+    `SELECT date(created_at) AS giorno, SUM(amount) AS incasso FROM payments
+      WHERE status = 'approvato' AND date(created_at) BETWEEN ? AND ?
+      GROUP BY date(created_at)`, [inizioPrima, dataIso(fine)]);
+  const conti = await db.query(
+    `SELECT date(created_at) AS giorno, COUNT(*) AS conti FROM table_bills
+      WHERE status = 'chiuso' AND date(created_at) BETWEEN ? AND ?
+      GROUP BY date(created_at)`, [inizioPrima, dataIso(fine)]);
+  const incassoDi = (g) => inCentesimi((incassi.find((r) => r.giorno === g) || { incasso: 0 }).incasso);
+  const contiDi = (g) => (conti.find((r) => r.giorno === g) || { conti: 0 }).conti;
+
+  const serie = [];
+  for (let n = giorni - 1; n >= 0; n--) {
+    const g = giorno(n);
+    serie.push({ giorno: g, incasso: inEuro(incassoDi(g)), conti: contiDi(g) });
+  }
+  let totale = 0; let totalePrima = 0; let contiTot = 0; let contiPrima = 0;
+  for (let n = 0; n < giorni; n++) {
+    totale += incassoDi(giorno(n)); contiTot += contiDi(giorno(n));
+    totalePrima += incassoDi(giorno(n + giorni)); contiPrima += contiDi(giorno(n + giorni));
+  }
+  res.json({
+    giorni, dal: inizio, al: dataIso(fine), serie,
+    totale: inEuro(totale), conti: contiTot, media: inEuro(totale / giorni),
+    precedente: { dal: inizioPrima, al: finePrima, totale: inEuro(totalePrima), conti: contiPrima, media: inEuro(totalePrima / giorni) }
   });
 }));
 

@@ -87,6 +87,10 @@ database.exec(`
     FOREIGN KEY (order_item_id) REFERENCES order_items(id));
 `);
 
+// Tabelle aggiunte dopo (sezione 9 di schema.sql): se mancano le crea copiandole da lì
+const schema = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
+database.exec(schema.slice(schema.indexOf('-- 9. RICHIESTE')));
+
 // Prepara i parametri per SQLite:
 //  - true/false diventano 1/0
 //  - un array dentro "IN (?)" diventa "IN (?, ?, ?)"

@@ -17,6 +17,7 @@
         <option value="en">🇬🇧 English</option>
       </select>
       <button id="btn-tema" class="secondario" data-i18n-title="tema" title="Tema">🌓</button>
+      <button id="btn-profilo" class="secondario nascosto">👤 <span data-i18n="profilo">Profilo</span></button>
       <button id="btn-esci" class="secondario nascosto" data-i18n="esci">Esci</button>
     </div>
   </header>
@@ -42,7 +43,29 @@
           <input id="login-email" type="email" required autocomplete="email">
           <label for="login-password" data-i18n="password">Password</label>
           <input id="login-password" type="password" required autocomplete="current-password">
-          <p><button type="submit" data-i18n="accedi">Accedi</button></p>
+          <p class="riga"><button type="submit" data-i18n="accedi">Accedi</button>
+            <button type="button" id="link-recupero" class="link" data-i18n="password_dimenticata">Password dimenticata?</button></p>
+        </form>
+
+        <!-- Recupero password (l'email è SIMULATA: il link compare qui sotto) -->
+        <form id="form-recupero" class="nascosto">
+          <h3 data-i18n="recupero_titolo">Recupera la password</h3>
+          <p class="tenue" data-i18n="recupero_testo"></p>
+          <label for="recupero-email" data-i18n="email">Email</label>
+          <input id="recupero-email" type="email" required autocomplete="email">
+          <p class="riga"><button type="submit" data-i18n="invia_link">Invia il link</button>
+            <button type="button" class="link" data-torna-accesso data-i18n="torna_accesso">← Torna all'accesso</button></p>
+          <div id="email-simulata" class="email-simulata nascosto" role="status"></div>
+        </form>
+
+        <!-- Nuova password: si arriva qui dal link ?reset=... -->
+        <form id="form-reset" class="nascosto">
+          <h3 data-i18n="reset_titolo">Scegli una nuova password</h3>
+          <label for="reset-password" data-i18n="nuova_password">Nuova password</label>
+          <input id="reset-password" type="password" required minlength="8" autocomplete="new-password">
+          <small class="tenue" data-i18n="password_aiuto"></small>
+          <p class="riga"><button type="submit" data-i18n="salva_password">Salva la password</button>
+            <button type="button" class="link" data-torna-accesso data-i18n="torna_accesso">← Torna all'accesso</button></p>
         </form>
 
         <form id="form-registrazione" class="nascosto">
@@ -90,6 +113,12 @@
       </div>
       <div id="stato-tavolo" class="avviso info" role="status"></div>
 
+      <!-- Chiama il cameriere / chiedi il conto: arriva un avviso alla cassa -->
+      <div class="riga richieste-tavolo">
+        <button id="btn-cameriere" class="secondario" data-richiesta="cameriere">🙋 <span data-i18n="chiama_cameriere">Chiama il cameriere</span></button>
+        <button id="btn-conto" class="secondario" data-richiesta="conto">💳 <span data-i18n="chiedi_conto">Chiedi il conto</span></button>
+      </div>
+
       <div class="schede" role="tablist">
         <button class="attiva" data-scheda="menu" data-i18n="menu">Menù</button>
         <button data-scheda="mio-ordine" data-i18n="mio_ordine">Mio riepilogo</button>
@@ -99,6 +128,37 @@
       <div id="scheda-menu"></div>
       <div id="scheda-mio-ordine" class="carta nascosto"></div>
       <div id="scheda-preconto" class="carta nascosto"></div>
+    </section>
+
+    <!-- 4) PROFILO: dati personali, cambio password, visite -->
+    <section id="sezione-profilo" class="nascosto">
+      <div class="riga">
+        <button id="btn-indietro" class="secondario piccolo" data-i18n="indietro">← Indietro</button>
+        <h2 style="margin:0" data-i18n="mio_profilo">Il mio profilo</h2>
+      </div>
+      <div class="griglia-profilo">
+        <form id="form-profilo" class="carta">
+          <h3 data-i18n="dati_personali">Dati personali</h3>
+          <label for="prof-nome" data-i18n="nome">Nome</label>
+          <input id="prof-nome" required maxlength="60" autocomplete="given-name">
+          <label for="prof-cognome" data-i18n="cognome">Cognome</label>
+          <input id="prof-cognome" required maxlength="60" autocomplete="family-name">
+          <label data-i18n="email">Email</label>
+          <input id="prof-email" disabled>
+          <p class="tenue piccolo" id="prof-dal"></p>
+          <p><button type="submit" data-i18n="salva">Salva</button></p>
+        </form>
+        <form id="form-password" class="carta">
+          <h3 data-i18n="cambia_password">Cambia password</h3>
+          <label for="prof-attuale" data-i18n="password_attuale">Password attuale</label>
+          <input id="prof-attuale" type="password" required autocomplete="current-password">
+          <label for="prof-nuova" data-i18n="nuova_password">Nuova password</label>
+          <input id="prof-nuova" type="password" required minlength="8" autocomplete="new-password">
+          <small class="tenue" data-i18n="password_aiuto"></small>
+          <p><button type="submit" data-i18n="cambia_password">Cambia password</button></p>
+        </form>
+      </div>
+      <div class="carta" id="prof-visite"></div>
     </section>
   </main>
 
