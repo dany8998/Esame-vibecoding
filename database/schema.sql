@@ -306,3 +306,43 @@ CREATE TABLE interface_preferences (
   theme     TEXT NOT NULL DEFAULT 'chiaro' CHECK (theme IN ('chiaro','scuro')),
   UNIQUE (interface, user_id)
 );
+
+-- ---------------------------------------------------------------------
+-- 9. RICHIESTE DAL TAVOLO, RECUPERO PASSWORD E VALUTAZIONI
+-- ---------------------------------------------------------------------
+
+-- Il cliente chiama il cameriere o chiede il conto dal telefono
+CREATE TABLE IF NOT EXISTS table_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id  INTEGER NOT NULL,
+  customer_id INTEGER NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('cameriere','conto')),
+  status      TEXT NOT NULL DEFAULT 'aperta' CHECK (status IN ('aperta','gestita')),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  handled_at  TEXT NULL,
+  FOREIGN KEY (session_id)  REFERENCES table_sessions(id),
+  FOREIGN KEY (customer_id) REFERENCES customers(id)
+);
+
+-- Recupero password: un codice (token) casuale valido 30 minuti, usabile una volta sola
+CREATE TABLE IF NOT EXISTS password_resets (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL,
+  token       TEXT NOT NULL UNIQUE,
+  expires_at  TEXT NOT NULL,
+  used_at     TEXT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (customer_id) REFERENCES customers(id)
+);
+
+-- Valutazione (da 1 a 5 stelle) di un piatto già consegnato: una per riga d'ordine
+CREATE TABLE IF NOT EXISTS ratings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_item_id INTEGER NOT NULL UNIQUE,
+  customer_id   INTEGER NOT NULL,
+  product_id    INTEGER NULL,
+  stars         INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (order_item_id) REFERENCES order_items(id),
+  FOREIGN KEY (customer_id)   REFERENCES customers(id)
+);

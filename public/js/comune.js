@@ -31,10 +31,20 @@ function esc(testo) {
   return String(testo ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// --- ICONE ----------------------------------------------------
+// Le icone sono disegni SVG (set "Lucide", licenza ISC). Ogni icona è un <symbol id="nome">
+// scritto (nascosto) all'inizio di index.html e cassa/index.html, e qui la "richiamiamo" con <use>.
+// L'elenco completo è anche nel file public/img/icone.svg.
+// Prendono il colore del testo intorno (currentColor), quindi funzionano con tema chiaro e scuro.
+// Esempio: icona('printer') -> <svg class="icona i-printer">...</svg>
+function icona(nome, classe = '') {
+  return `<svg class="icona i-${nome} ${classe}" aria-hidden="true" focusable="false"><use href="#${nome}"></use></svg>`;
+}
+
 // --- NOTIFICHE A COMPARSA (toast) ------------------------------
 // Al posto degli avvisi del browser. tipo: 'ok' | 'errore' | 'avviso' | 'info'
 // Se il tipo non è indicato lo indoviniamo dall'icona iniziale del messaggio.
-const ICONE_TOAST = { ok: '✅', errore: '⚠️', avviso: '🔔', info: 'ℹ️' };
+const ICONE_TOAST = { ok: 'circle-check', errore: 'triangle-alert', avviso: 'bell', info: 'info' };
 function toast(messaggio, tipo) {
   if (!tipo) tipo = /^(⚠️|❌)/.test(messaggio) ? 'errore' : 'ok';
   let contenitore = document.getElementById('toasts');
@@ -46,8 +56,9 @@ function toast(messaggio, tipo) {
   const div = document.createElement('div');
   div.className = 'toast toast-' + tipo;
   div.setAttribute('role', tipo === 'errore' ? 'alert' : 'status');
-  const testo = String(messaggio).replace(/^(⚠️|❌|✅)\s*/u, '');
-  div.innerHTML = `<span class="toast-icona" aria-hidden="true">${ICONE_TOAST[tipo]}</span><span>${esc(testo)}</span>
+  // Togliamo un'eventuale emoji iniziale: l'icona giusta la mette già la notifica
+  const testo = String(messaggio).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+  div.innerHTML = `<span class="toast-icona">${icona(ICONE_TOAST[tipo])}</span><span>${esc(testo)}</span>
     <button class="toast-chiudi" aria-label="Chiudi">×</button>`;
   div.querySelector('button').onclick = () => div.remove();
   contenitore.appendChild(div);
@@ -63,7 +74,7 @@ function conferma({ titolo, testo = '', ok = 'Conferma', annulla = 'Annulla', pe
     const sfondo = document.createElement('div');
     sfondo.className = 'modale-sfondo conferma-sfondo';
     sfondo.innerHTML = `<div class="modale" role="alertdialog" aria-modal="true" aria-labelledby="conferma-titolo">
-        <h2 id="conferma-titolo">${pericolo ? '⚠️ ' : ''}${esc(titolo)}</h2>
+        <h2 id="conferma-titolo">${pericolo ? icona('triangle-alert') + ' ' : ''}${esc(titolo)}</h2>
         ${testo ? `<p>${esc(testo)}</p>` : ''}
         <p class="riga"><button class="${pericolo ? 'pericolo' : ''}" data-si>${esc(ok)}</button>
           <button class="secondario" data-no>${esc(annulla)}</button></p></div>`;
@@ -117,4 +128,4 @@ function inizializzaTema(chiave, pulsante, salvaSulServer) {
 }
 
 // Icone per gli stati delle righe (lo stato non si capisce solo dal colore)
-const ICONE_STATO = { ricevuto: '📥', in_preparazione: '🔥', pronto: '✅', consegnato: '🍽️', annullato: '✖️' };
+const ICONE_STATO = { ricevuto: icona('inbox'), in_preparazione: icona('flame'), pronto: icona('circle-check'), consegnato: icona('utensils'), annullato: icona('x') };

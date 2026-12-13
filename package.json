@@ -8,7 +8,8 @@
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
     "db:init": "node --disable-warning=ExperimentalWarning database/init-db.js",
-    "backup": "node --disable-warning=ExperimentalWarning database/backup.js"
+    "backup": "node --disable-warning=ExperimentalWarning database/backup.js",
+    "demo": "node --disable-warning=ExperimentalWarning database/demo.js"
   },
   "engines": {
     "node": ">=22.13"
