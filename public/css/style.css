@@ -217,3 +217,37 @@ label.casella { display: flex; gap: 0.5rem; align-items: flex-start; font-weight
 label.casella input { margin-top: 0.3rem; }
 fieldset.allergeni-form { border: 1px solid var(--bordo); border-radius: 8px; margin-top: 0.8rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 fieldset.allergeni-form label { font-weight: 400; margin: 0.2rem 0; }
+
+/* ---------- Specifiche v3 ---------- */
+/* Barra di stato della cassa: rete, stampanti, RT, tavolo selezionato */
+.barra-stato { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.indicatore { font-size: 0.85rem; padding: 0.2rem 0.55rem; border-radius: 999px; border: 2px solid var(--ok);
+  background: var(--superficie); color: var(--testo); white-space: nowrap; }
+.indicatore.ko { border-color: var(--errore); font-weight: 700; }
+.indicatore.attenzione { border-color: var(--attenzione); }
+.tavolo-corrente { font-weight: 700; }
+button.link { background: none; color: var(--primario); border: none; padding: 0.2rem 0.4rem; text-decoration: underline; }
+
+/* Avviso di errore stampa con le azioni Ristampa / Verifica coda */
+.avviso-stampa { position: sticky; top: 76px; z-index: 5; }
+
+/* Intestazione del conto: totale / già pagato / saldo residuo */
+.totali-conto { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.6rem 0; }
+.totali-conto > div { background: var(--superficie-2); border-radius: 10px; padding: 0.6rem 0.8rem; }
+.totali-conto .valore { font-size: 1.5rem; font-weight: 700; }
+.totali-conto .residuo-aperto { outline: 3px solid var(--errore); }
+.totali-conto .residuo-aperto .valore { color: var(--errore); }
+tr.riga-bloccata td { color: var(--testo-tenue); }
+.esito-stampa { font-size: 0.8rem; white-space: nowrap; }
+
+/* Sito clienti: tavolo in attesa e riepiloghi non fiscali */
+.avviso.attesa { border-color: var(--attenzione); font-size: 1.05rem; }
+.etichetta-non-fiscale { display: inline-block; font-size: 0.8rem; padding: 0.15rem 0.6rem; border-radius: 999px;
+  border: 1px dashed var(--testo-tenue); color: var(--testo-tenue); margin-left: 0.6rem; }
+input.nota-riga { margin-top: 0.3rem; font-size: 0.85rem; padding: 0.3rem 0.5rem; min-width: 6rem; }
+@media (max-width: 700px) { .totali-conto { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  #scheda-mio-ordine th, #scheda-mio-ordine td { padding-left: 0.25rem; padding-right: 0.25rem; }
+  #scheda-mio-ordine .qta { width: 3.4rem; }
+}
+.azioni-riga { margin-top: 0.35rem; gap: 0.3rem; }

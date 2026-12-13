@@ -8,7 +8,7 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 - **Landing page clienti** (`http://localhost:3000/`): il cliente si registra, inquadra il QR del tavolo, sfoglia il menù in italiano o inglese, ordina e controlla il proprio ordine e il conto del tavolo.
 - **Gestionale / cassa** (`http://localhost:3000/cassa/`): il super-user apre i tavoli, segue le comande dei reparti, gestisce stampanti, menù, conto, pagamenti e documento fiscale.
 
-Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v2.md`](docs/specifiche_v2.md) (la prima versione è in [`docs/specifiche_v1.md`](docs/specifiche_v1.md)).
+Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](docs/specifiche_v3.md) (le versioni precedenti: [`v2`](docs/specifiche_v2.md), [`v1`](docs/specifiche_v1.md)). Il menù è quello ufficiale del PDF *Menù LINFA Ristorante Pizzeria Vegano*.
 
 ---
 
@@ -32,21 +32,25 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v2.md`](
 - Registrazione obbligatoria (nome, cognome, email, password) con **informativa privacy** essenziale da accettare, e login.
 - Lingua **italiano / inglese** e tema **chiaro / scuro**.
 - Accesso al tavolo con QR code o con il codice di 6 caratteri.
-- Menù diviso per reparto (Pizzeria, Ristorante, Bar) e carrello con note.
+- **Menù ufficiale** (dal PDF): 10 piatti per reparto (Pizzeria, Ristorante, Bar), con prezzi, descrizioni IT/EN e allergeni. Carrello con note.
+- Se la cassa non ha ancora abilitato il tavolo compare un **avviso di attesa** chiaro e il pulsante "Aggiungi" è disattivato.
 - **Allergeni** indicati su ogni piatto (glutine, frutta a guscio, soia, sesamo…), tradotti in IT/EN.
 - Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
-- **I miei ordini**: le proprie righe con lo stato (Ricevuto, In preparazione, Pronto, Consegnato). Si possono modificare o annullare solo le righe ancora "Ricevuto".
-- **Conto del tavolo**: il pre-conto di tutto il tavolo, **senza i nomi degli altri clienti**.
+- **Mio riepilogo**: le proprie righe con lo stato (icona + scritta: Ricevuto, In preparazione, Pronto, Consegnato). Finché una riga è "Ricevuto" si possono cambiare **quantità e nota** o annullarla; poi è bloccata 🔒.
+- **Pre-conto del tavolo**: tutto il tavolo, **senza i nomi degli altri clienti**. Entrambe le viste sono marcate "Riepilogo non fiscale".
 
 ### Gestionale / cassa
-- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
-- **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Ogni riga avanza di stato; quando è "In preparazione" il cliente non la può più toccare.
+- **Barra di stato in alto** sempre visibile: tavolo selezionato, pulsante 🗺️ per tornare alla mappa, indicatori di **rete**, **stampanti** e **registratore telematico** (verde = ok, rosso = problema).
+- **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
+- **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Filtro per reparto e per **tavolo** (o vista globale); per ogni riga si vede il cliente e l'esito della stampa. Ogni riga avanza di stato; quando è "In preparazione" né il cliente né la cassa la possono più toccare.
+- **Dettaglio del tavolo**: per ogni riga prodotto, quantità, cliente, ora di invio, esito di stampa e stato. Le righe "Ricevuto" si possono **modificare** (quantità e nota) o **annullare** anche dalla cassa, con conferma e **motivo obbligatorio** che finisce nel registro attività.
 - **Timer sulle comande**: ogni ticket mostra da quanti minuti aspetta e diventa **rosso dopo 15 minuti** se ci sono ancora righe non pronte.
 - **Stampanti** (simulate): coda di stampa, stato online/offline, ristampa.
 - **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, allergeni, senza glutine, piccante (massimo 10 per reparto).
 - **Storico degli stati** di ogni riga (🕘): chi l'ha cambiata e quando (Ricevuto → In preparazione → …).
 - **Conto**: unico, alla romana (quote uguali, i centesimi in più vanno alle prime quote) o alla genovese (ognuno paga il suo).
-- **Pagamenti misti**: contanti, carta di debito, carta di credito, Satispay, anche più metodi sulla stessa quota. Calcolo del resto per i contanti.
+- In cima al conto: **Totale conto / Già pagato / Saldo residuo** (il residuo è evidenziato finché non è zero). Alla genovese si vedono subtotale, pagato e residuo di ogni partecipante.
+- **Pagamenti misti**: contanti, carta di debito, carta di credito, Satispay, anche più metodi sulla stessa quota. Si può pagare **tutto il conto, una quota o righe specifiche** (colonna "Paga"). Calcolo del resto per i contanti.
 - I pagamenti elettronici valgono solo dopo l'**esito "approvato"** del terminale.
 - Il conto si chiude **solo con saldo zero**; poi viene emesso il **documento commerciale** dal registratore telematico (simulato).
 - **Riepilogo della giornata** (scheda 📊 Oggi): incasso, conti chiusi, media per conto, tavoli aperti, clienti, incasso per metodo e i 5 piatti più venduti, con la scelta del giorno.
@@ -54,7 +58,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v2.md`](
 
 ### Screenshot
 
-| Landing | Menù con allergeni | I miei ordini (tema scuro, inglese) |
+| Landing | Menù con allergeni | Mio riepilogo (tema scuro, inglese) |
 |---|---|---|
 | ![](docs/screenshot/01-landing.png) | ![](docs/screenshot/02-menu.png) | ![](docs/screenshot/03-mio-ordine-scuro-en.png) |
 
@@ -69,6 +73,20 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v2.md`](
 | Pagamento | Documento fiscale | Registrazione con privacy | Allergeni in cassa |
 |---|---|---|---|
 | ![](docs/screenshot/06-pagamento.png) | ![](docs/screenshot/07-documento-fiscale.png) | ![](docs/screenshot/13-registrazione-privacy.png) | ![](docs/screenshot/14-allergeni-cassa.png) |
+
+**Novità delle specifiche v3**
+
+| Tavolo in attesa | Mio riepilogo (quantità e nota) | Pre-conto del tavolo |
+|---|---|---|
+| ![](docs/screenshot/15-tavolo-in-attesa.png) | ![](docs/screenshot/16-mio-riepilogo.png) | ![](docs/screenshot/17-preconto-tavolo.png) |
+
+| Barra di stato ed errore di stampa | Modifica riga con motivo | Comande filtrate per tavolo |
+|---|---|---|
+| ![](docs/screenshot/18-barra-stato-errore-stampa.png) | ![](docs/screenshot/19-modifica-riga-motivo.png) | ![](docs/screenshot/21-comande-per-tavolo.png) |
+
+| Totale / Già pagato / Saldo residuo e pagamento su righe |
+|---|
+| ![](docs/screenshot/20-conto-totali-righe.png) |
 
 ---
 
@@ -117,7 +135,8 @@ esame-vibecoding/
 │   ├── js/                   ← comune.js, traduzioni.js, cliente.js, cassa.js
 │   └── img/logo-linfa.jpeg   ← logo
 └── docs/
-    ├── specifiche_v2.md      ← specifiche aggiornate (v2)
+    ├── specifiche_v2.md      ← specifiche v2
+    ├── specifiche_v3.md      ← specifiche aggiornate (v3)
     ├── specifiche_v1.md      ← prima versione delle specifiche
     └── screenshot/           ← immagini per questo README
 ```
@@ -202,11 +221,11 @@ Per fare la parte del cliente e della cassa insieme usa **due browser diversi** 
 2. **Cliente**: apri il link sotto il QR (o vai su <http://localhost:3000/> e inserisci il codice). Accedi con `cliente@linfa.it` / `cliente2026` oppure registrati.
 3. **Cliente**: aggiungi qualche prodotto di reparti diversi (una pizza, una pasta, una birra) e premi **Invia ordine**.
 4. **Cassa → Comande**: vedi un ticket per ogni reparto. Premi **🔥 Avvia** su una riga.
-5. **Cliente → I miei ordini**: la riga avviata è bloccata 🔒, le altre si possono ancora modificare o annullare.
+5. **Cliente → Mio riepilogo**: la riga avviata è bloccata 🔒, le altre si possono ancora modificare (quantità e nota) o annullare. Anche la cassa può farlo dal dettaglio del tavolo (✏️ Modifica / Annulla, con un motivo).
    Se annulli una riga, il reparto riceve un foglio di **VARIAZIONE** (vedi **Cassa → Stampanti**).
-6. **Cassa → Stampanti**: i ticket risultano stampati; i file sono nella cartella `stampe/` del progetto. Prova **Simula guasto**: i nuovi ticket restano in coda finché non riaccendi la stampante.
+6. **Cassa → Stampanti**: i ticket risultano stampati; i file sono nella cartella `stampe/` del progetto. Prova **Simula guasto** e fai un nuovo ordine: l'indicatore 🖨️ in alto diventa rosso e dopo qualche secondo compare l'**avviso di errore stampa**. Riaccendi la stampante e premi **🔁 Ristampa**.
 7. **Cassa → Tavoli → Tavolo 5**: scegli la modalità di conto e premi **Crea conto**.
-8. Seleziona una quota, scegli il metodo e registra il pagamento. Per carte e Satispay compare il **terminale simulato**: scegli *approvato* o *rifiutato*.
+8. In alto vedi **Totale / Già pagato / Saldo residuo**. Seleziona una quota (oppure spunta delle righe nella colonna "Paga"), scegli il metodo e registra il pagamento. Per carte e Satispay compare il **terminale simulato**: scegli *approvato* o *rifiutato*.
 9. Quando il residuo è € 0,00 premi **Chiudi conto**: compare il documento commerciale e il tavolo torna libero.
 
 ### Usarlo dal telefono (stessa rete Wi-Fi)
@@ -238,7 +257,7 @@ Il database è il file `database/linfa.db` (SQLite). Le tabelle sono in [`databa
 - **Tavoli**: `restaurant_tables`, `table_sessions` (un tavolo dall'apertura alla chiusura, con il codice del QR), `table_members` (chi è seduto al tavolo).
 - **Menù**: `departments`, `products` (con allergeni, senza glutine, piccante), `product_translations` (testi IT/EN), `printer_configurations` (IP e porta).
 - **Ordini**: `orders` (un invio di un cliente), `preparation_tickets` (un ticket per reparto), `order_items` (le righe, con nome e prezzo copiati al momento dell'ordine), `preparation_status` (storico dei cambi di stato), `print_queue`.
-- **Conto**: `table_bills`, `bill_allocations` (le quote), `payment_methods`, `payments`, `payment_allocations` (quale pagamento copre quale quota).
+- **Conto**: `table_bills`, `bill_allocations` (le quote), `payment_methods`, `payments`, `payment_allocations` (quale pagamento copre quale quota), `payment_items` (quali righe ha pagato un pagamento "su righe").
 - **Fiscale**: `fiscal_devices`, `fiscal_documents`.
 - **Preferenze**: `interface_preferences` (tema chiaro/scuro salvato separatamente per la cassa e per ogni cliente).
 - **Tracciamento**: `audit_log`; `customers.privacy_accepted_at` registra quando il cliente ha accettato l'informativa.
@@ -249,10 +268,19 @@ Tutti i calcoli dei soldi sono fatti in **centesimi interi**, per evitare errori
 
 ## 8. Scelte fatte e differenze dalle specifiche
 
-### 8.1 Cosa segue le specifiche v2
+### 8.1 Cosa segue le specifiche v3
+
+Le specifiche v3 aggiungono soprattutto indicazioni sull'esperienza d'uso (par. 8 e 9). Sono tutte implementate:
+
+- **Cassa (par. 8)**: barra in alto con logo, tavolo selezionato, ritorno alla mappa, indicatori rete/stampanti/RT e tema; dettaglio righe con prodotto, quantità, cliente, ora di invio, esito di stampa e stato con icona + scritta; righe modificabili (✏️) separate da quelle bloccate (🔒); **Modifica riga** e **Annulla riga** con conferma, motivo breve e registro attività; avviso di errore stampa con Ristampa / Verifica coda; vista comande per reparto con filtro per tavolo o globale; intestazione Totale / Già pagato / Saldo residuo; pagamento su conto intero, quota o righe specifiche; pre-conto (non fiscale) separato dall'emissione al registratore telematico.
+- **Cliente (par. 9)**: avviso di attesa se il tavolo non è aperto o abilitato, con invio disattivato; scenario A (quantità e nota modificabili finché la riga è "Ricevuto"); scenario B (viste "Mio riepilogo" e "Pre-conto del tavolo" marcate "riepilogo non fiscale").
+- **Menù**: i 30 prodotti del PDF ufficiale con prezzi, descrizioni IT/EN e allergeni (GLU, FRU, SOY, SED, SOL). "Senza glutine" vale per i prodotti senza GLU; "piccante" per la Diavola Mediterranea. Le foto del PDF non sono state usate.
+- **Pagamento su righe** (tabella `payment_items`): il server calcola l'importo delle righe scelte e impedisce di pagare due volte la stessa riga; se il pagamento con carta viene rifiutato la riga torna libera.
+
+Restano valide anche le scelte fatte con le specifiche v2:
 
 - **Identità visiva (par. 4)**: palette ufficiale Verde Bosco `#244B3D`, Verde Salvia `#78916C`, Avorio `#F0E8D8` (sfondo del tema chiaro); tema scuro derivato con superfici verde notte, Salvia e Avorio. Tutti i testi rispettano il contrasto **WCAG AA** (i rapporti sono scritti in `public/css/style.css`). Titoli in serif elegante, interfaccia in sans-serif. Gli stati non dipendono mai solo dal colore: c'è sempre anche un'icona e una scritta.
-- **Landing page (par. 8.2)**: informativa privacy alla registrazione, lingua IT/EN, menù con allergeni e descrizioni, "I miei ordini" con annullo finché la riga è "Ricevuto", pre-conto senza dati degli altri clienti, tema chiaro/scuro.
+- **Landing page (par. 8.2)**: informativa privacy alla registrazione, lingua IT/EN, menù con allergeni e descrizioni, "Mio riepilogo" con modifica e annullo finché la riga è "Ricevuto", pre-conto senza dati degli altri clienti, tema chiaro/scuro.
 - **Cassa (par. 8.1)**: tutte le funzioni elencate, compresa la ristampa manuale e la diagnostica delle stampanti (IP e porta 9100).
 - **Modello dati (par. 9)**: ci sono tutte le tabelle indicate, comprese `preparation_status` e `interface_preferences`. Unica differenza: la tabella dei tavoli si chiama `restaurant_tables` (vedi sotto).
 - **Criteri di accettazione (par. 11)**: sono tutti verificabili con la prova guidata della sezione 5.

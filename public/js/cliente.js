@@ -161,8 +161,18 @@ async function caricaTavolo() {
 
   document.getElementById('numero-tavolo').textContent = tavolo.table_number;
   const box = document.getElementById('stato-tavolo');
-  if (tavolo.status !== 'aperta') box.textContent = '💳 ' + t('in_pagamento');
-  else box.textContent = tavolo.orders_enabled ? '🟢 ' + t('ordini_aperti') : '⛔ ' + t('ordini_chiusi');
+  // Avviso chiaro sullo stato del tavolo (specifiche v3, par. 9): se il tavolo non è
+  // abilitato il cliente vede un messaggio di attesa e il pulsante "Aggiungi" è disattivato
+  if (tavolo.status !== 'aperta') {
+    box.className = 'avviso info';
+    box.textContent = '💳 ' + t('in_pagamento');
+  } else if (tavolo.orders_enabled) {
+    box.className = 'avviso ok';
+    box.textContent = '🟢 ' + t('ordini_aperti');
+  } else {
+    box.className = 'avviso attesa';
+    box.innerHTML = `<strong>⏳ ${t('ordini_chiusi')}</strong><br><span class="piccolo">${t('attesa_testo')}</span>`;
+  }
 
   if (schedaAttiva === 'menu') await mostraMenu();
   if (schedaAttiva === 'mio-ordine') await mostraMioOrdine();
@@ -302,8 +312,8 @@ async function mostraMioOrdine() {
   const box = document.getElementById('scheda-mio-ordine');
   if (!dati.righe.length) { box.innerHTML = `<p>${t('nessun_ordine')}</p>`; return; }
 
-  let html = `<h2>${t('mio_ordine')}</h2><table><thead><tr>
-      <th>${t('prodotto')}</th><th>${t('qta')}</th><th>${t('stato')}</th><th class="num">${t('importo')}</th><th></th>
+  let html = `<div class="riga"><h2 style="margin:0">${t('mio_ordine')}</h2><span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div><table><thead><tr>
+      <th>${t('prodotto')}</th><th>${t('qta')}</th><th>${t('stato')}</th><th class="num">${t('importo')}</th>
     </tr></thead><tbody>`;
   for (const r of dati.righe) {
     const modificabile = dati.modificabile && r.status === 'ricevuto';
@@ -314,20 +324,26 @@ async function mostraMioOrdine() {
       ? `<button class="piccolo secondario" data-salva="${r.id}">${t('modifica')}</button>
          <button class="piccolo pericolo" data-annulla="${r.id}">${t('annulla')}</button>`
       : (r.status === 'ricevuto' || r.status === 'annullato' ? '' : `<span class="tenue piccolo">🔒 ${t('bloccata')}</span>`);
+    // Riga "Ricevuto": si possono cambiare quantità e nota (scenario A delle specifiche v3)
+    const nota = modificabile
+      ? `<br><input class="nota-riga" id="n-${r.id}" maxlength="200" value="${esc(r.note || '')}" placeholder="${t('nota_riga')}" aria-label="${t('nota_riga')}">`
+      : (r.note ? `<br><small class="tenue">${esc(r.note)}</small>` : '');
     html += `<tr>
-        <td>${esc(r.name_tradotto || r.product_name)}${r.note ? `<br><small class="tenue">${esc(r.note)}</small>` : ''}</td>
+        <td>${esc(r.name_tradotto || r.product_name)}${nota}${azioni ? `<div class="riga azioni-riga">${azioni}</div>` : ''}</td>
         <td>${quantita}</td>
         <td>${etichettaStato(r.status)}</td>
         <td class="num">${r.status === 'annullato' ? '-' : euro(r.unit_price * r.quantity)}</td>
-        <td>${azioni}</td>
       </tr>`;
   }
-  html += `</tbody><tfoot><tr><th colspan="3">${t('mio_totale')}</th><th class="num">${euro(dati.totale)}</th><th></th></tr></tfoot></table>`;
+  html += `</tbody><tfoot><tr><th colspan="3">${t('mio_totale')}</th><th class="num">${euro(dati.totale)}</th></tr></tfoot></table>`;
   box.innerHTML = html;
 
   box.querySelectorAll('[data-salva]').forEach((btn) => btn.addEventListener('click', async () => {
     try {
-      await api('/api/cliente/righe/' + btn.dataset.salva, 'PATCH', { quantity: document.getElementById('q-' + btn.dataset.salva).value });
+      await api('/api/cliente/righe/' + btn.dataset.salva, 'PATCH', {
+        quantity: document.getElementById('q-' + btn.dataset.salva).value,
+        note: document.getElementById('n-' + btn.dataset.salva).value
+      });
       toast(t('aggiornato'));
     } catch (err) { toast(testoErrore(err)); }
     mostraMioOrdine();
@@ -345,7 +361,8 @@ async function mostraMioOrdine() {
 // ---- PRE-CONTO DEL TAVOLO (senza nomi degli altri clienti) ----
 async function mostraPreconto() {
   const dati = await api('/api/cliente/preconto?lang=' + lingua);
-  let html = `<h2>${t('preconto')} · ${t('tavolo')} ${dati.table_number || ''}</h2>
+  let html = `<div class="riga"><h2 style="margin:0">${t('preconto')} · ${t('tavolo')} ${dati.table_number || ''}</h2>
+    <span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div>
     <table><thead><tr><th>${t('qta')}</th><th>${t('prodotto')}</th><th class="num">${t('importo')}</th></tr></thead><tbody>`;
   for (const r of dati.righe) {
     html += `<tr><td>${r.quantita}</td><td>${esc(r.nome)}</td><td class="num">${euro(r.importo)}</td></tr>`;

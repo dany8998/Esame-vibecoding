@@ -7,6 +7,8 @@ const contenuto = document.getElementById('contenuto');
 let schedaAttiva = 'tavoli';
 let sessioneAperta = null;  // id della sessione mostrata nel dettaglio tavolo
 let repartoComande = '';    // filtro reparto nella scheda comande
+let tavoloComande = '';     // filtro tavolo nella scheda comande ('' = vista globale)
+let tavoloCorrente = null;  // numero del tavolo aperto nel dettaglio (per la barra in alto)
 
 const NOMI_STATO = { ricevuto: 'Ricevuto', in_preparazione: 'In preparazione', pronto: 'Pronto', consegnato: 'Consegnato', annullato: 'Annullato' };
 const PROSSIMO = { ricevuto: 'in_preparazione', in_preparazione: 'pronto', pronto: 'consegnato' };
@@ -15,6 +17,63 @@ const AZIONE = { ricevuto: '🔥 Avvia', in_preparazione: '✅ Pronto', pronto: 
 function etichettaStato(stato) {
   return `<span class="stato stato-${stato}">${ICONE_STATO[stato]} ${NOMI_STATO[stato]}</span>`;
 }
+
+// Esito della stampa della comanda di una riga (etichetta + icona)
+const ESITO_STAMPA = { in_coda: '⏳ In coda', stampato: '✅ Stampata', errore: '❌ Errore stampa' };
+function etichettaStampa(esito) {
+  return `<span class="esito-stampa">${ESITO_STAMPA[esito] || '—'}</span>`;
+}
+
+// ------------------------------------------------------------
+// BARRA DI STATO IN ALTO (specifiche v3, par. 8)
+// Rete, stampanti e registratore telematico sempre visibili, più il tavolo
+// selezionato e il ritorno rapido alla mappa. Se una stampa va in errore
+// compare un avviso con "Ristampa" e "Verifica coda".
+// ------------------------------------------------------------
+function impostaIndicatore(id, ok, testo, attenzione = false) {
+  const el = document.getElementById(id);
+  el.className = 'indicatore' + (ok ? (attenzione ? ' attenzione' : '') : ' ko');
+  el.textContent = testo;
+}
+
+async function aggiornaBarraStato() {
+  document.getElementById('tavolo-corrente').textContent =
+    schedaAttiva === 'tavoli' && sessioneAperta && tavoloCorrente ? `🪑 Tavolo ${tavoloCorrente}` : '';
+  document.getElementById('btn-mappa').classList.toggle('nascosto', schedaAttiva === 'tavoli' && !sessioneAperta);
+  let st;
+  try {
+    st = await api('/api/cassa/stato');
+  } catch (err) {
+    if (err.status === 401) return;
+    impostaIndicatore('ind-rete', false, '🌐 Rete: server non raggiungibile');
+    return;
+  }
+  impostaIndicatore('ind-rete', navigator.onLine, navigator.onLine ? '🌐 Rete OK' : '🌐 Rete assente');
+  const offline = st.stampanti.filter((p) => !p.online).map((p) => p.reparto);
+  const errori = st.errori.length;
+  impostaIndicatore('ind-stampanti', !offline.length && !errori,
+    offline.length ? `🖨️ Offline: ${offline.join(', ')}` : errori ? `🖨️ ${errori} errori di stampa` : `🖨️ Stampanti OK${st.in_coda ? ` · ${st.in_coda} in coda` : ''}`,
+    st.in_coda > 0);
+  impostaIndicatore('ind-rt', st.rt_online, st.rt_online ? '🧮 RT online' : '🧮 RT offline');
+
+  const box = document.getElementById('avviso-stampa');
+  box.classList.toggle('nascosto', errori === 0);
+  if (errori) {
+    box.innerHTML = `<strong>❌ Errore di stampa:</strong> ${st.errori.map((e) =>
+      `${esc(e.reparto)} (${e.kind} #${e.ticket_id})`).join(', ')} non ${errori === 1 ? 'è stato stampato' : 'sono stati stampati'}.
+      Controlla che la stampante sia accesa, poi:
+      <span class="riga" style="margin-top:0.4rem">
+        <button class="piccolo" id="btn-ristampa-errori">🔁 Ristampa</button>
+        <button class="piccolo secondario" id="btn-verifica-coda">🔎 Verifica coda</button></span>`;
+    document.getElementById('btn-ristampa-errori').onclick = () => prova(async () => {
+      for (const e of st.errori) await api(`/api/cassa/stampa/${e.id}/ristampa`, 'POST');
+      toast('Ticket rimessi in coda di stampa');
+    });
+    document.getElementById('btn-verifica-coda').onclick = () => vaiAScheda('stampanti');
+  }
+}
+
+document.getElementById('btn-mappa').addEventListener('click', () => vaiAScheda('tavoli'));
 
 // ---- Finestra modale ----
 function apriModale(html) {
@@ -48,6 +107,7 @@ async function avvia() {
   document.getElementById('sezione-login').classList.toggle('nascosto', autenticato);
   document.getElementById('sezione-app').classList.toggle('nascosto', !autenticato);
   document.getElementById('btn-esci').classList.toggle('nascosto', !autenticato);
+  document.getElementById('barra-stato').classList.toggle('nascosto', !autenticato);
   if (autenticato) disegna();
 }
 
@@ -75,16 +135,18 @@ document.getElementById('btn-esci').addEventListener('click', async () => {
 // ------------------------------------------------------------
 // NAVIGAZIONE TRA LE SCHEDE
 // ------------------------------------------------------------
+function vaiAScheda(nome) {
+  schedaAttiva = nome;
+  sessioneAperta = null;
+  document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b.dataset.scheda === nome));
+  disegna();
+}
 document.querySelectorAll('[data-scheda]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    schedaAttiva = btn.dataset.scheda;
-    sessioneAperta = null;
-    document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b === btn));
-    disegna();
-  });
+  btn.addEventListener('click', () => vaiAScheda(btn.dataset.scheda));
 });
 
 function disegna() {
+  aggiornaBarraStato();
   const funzioni = { riepilogo: disegnaRiepilogo, tavoli: sessioneAperta ? disegnaDettaglioTavolo : disegnaTavoli, comande: disegnaComande, stampanti: disegnaStampanti, prodotti: disegnaProdotti, fiscale: disegnaFiscale, storico: disegnaStorico };
   funzioni[schedaAttiva]().catch((err) => {
     if (err.status === 401) return avvia();
@@ -141,9 +203,14 @@ async function disegnaDettaglioTavolo() {
   const s = d.sessione;
   if (s.status === 'chiusa') { sessioneAperta = null; return disegnaTavoli(); }
   const nomi = new Map(d.clienti.map((c) => [c.id, `${c.first_name} ${c.last_name}`]));
+  if (tavoloCorrente !== s.table_number) { tavoloCorrente = s.table_number; aggiornaBarraStato(); }
+  const modificabile = (r) => r.status === 'ricevuto' && s.status === 'aperta';
+  // Pagamento su righe specifiche: possibile se il conto è aperto e la riga non è già pagata
+  const pagaRighe = d.conto && d.conto.status === 'da_pagare';
 
   let html = `
-    <div class="riga"><button class="secondario" id="btn-indietro">← Tutti i tavoli</button></div>
+    <div class="riga"><button class="secondario" id="btn-indietro">← Mappa tavoli</button></div>
+    ${!s.orders_enabled && s.status === 'aperta' ? '<div class="avviso info">⛔ Ordinazioni <strong>bloccate</strong>: i clienti vedono un avviso di attesa e non possono inviare ordini.</div>' : ''}
     <h2 style="margin-top:1rem">Tavolo ${s.table_number}</h2>
     <div class="griglia" style="grid-template-columns: 1fr 2fr">
       <div class="carta" style="text-align:center">
@@ -165,25 +232,32 @@ async function disegnaDettaglioTavolo() {
     </div>
 
     <div class="carta">
-      <h3>Righe ordinate</h3>
+      <div class="riga"><h3 style="margin:0">Righe ordinate</h3><span class="spazio"></span>
+        <span class="tenue piccolo">✏️ modificabili solo in stato Ricevuto · 🔒 bloccate dalla preparazione in poi</span></div>
       ${d.righe.length === 0 ? '<p class="tenue">Nessun ordine.</p>' : `
-      <table><thead><tr><th>Cliente</th><th>Prodotto</th><th>Reparto</th><th>Q.tà</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>
-      ${d.righe.map((r) => `<tr>
+      <table><thead><tr>${pagaRighe ? '<th>Paga</th>' : ''}<th>Cliente</th><th>Prodotto</th><th>Reparto</th><th>Q.tà</th><th>Inviata</th><th>Stampa</th><th>Stato</th><th class="num">Importo</th><th></th></tr></thead><tbody>
+      ${d.righe.map((r) => `<tr class="${modificabile(r) || r.status === 'annullato' ? '' : 'riga-bloccata'}">
+          ${pagaRighe ? `<td>${r.status === 'annullato' ? '' : r.pagata ? '<span class="piccolo">✅ Pagata</span>'
+            : `<input type="checkbox" data-pagariga="${r.id}" data-importo="${r.unit_price * r.quantity}" aria-label="Paga ${esc(r.product_name)}">`}</td>` : ''}
           <td>${esc(nomi.get(r.customer_id) || '#' + r.customer_id)}</td>
-          <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">${esc(r.note)}</small>` : ''}</td>
-          <td>${esc(r.reparto)}</td><td>${r.quantity}</td><td>${etichettaStato(r.status)}</td>
+          <td>${esc(r.product_name)}${r.note ? `<br><small class="tenue">📝 ${esc(r.note)}</small>` : ''}</td>
+          <td>${esc(r.reparto)}</td><td>${r.quantity}</td>
+          <td class="piccolo">${esc(r.created_at.slice(11, 16))}</td><td>${etichettaStampa(r.esito_stampa)}</td>
+          <td>${etichettaStato(r.status)}</td>
           <td class="num">${r.status === 'annullato' ? '-' : euro(r.unit_price * r.quantity)}</td>
           <td><button class="piccolo secondario" data-storico="${r.id}" title="Storico degli stati">🕘</button>
-            ${r.status === 'ricevuto' && s.status === 'aperta' ? `<button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>` : ''}</td>
+            ${modificabile(r) ? `<button class="piccolo secondario" data-modifica="${r.id}">✏️ Modifica</button>
+              <button class="piccolo pericolo" data-annulla="${r.id}">Annulla</button>`
+              : (r.status === 'annullato' ? '' : '<span title="Riga bloccata: già in preparazione">🔒</span>')}</td>
         </tr>`).join('')}
-      </tbody><tfoot><tr><th colspan="5">Pre-conto (non fiscale)</th><th class="num">${euro(d.totale)}</th><th></th></tr></tfoot></table>`}
+      </tbody><tfoot><tr>${pagaRighe ? '<th></th>' : ''}<th colspan="7">Pre-conto (riepilogo non fiscale)</th><th class="num">${euro(d.totale)}</th><th></th></tr></tfoot></table>`}
     </div>
 
     <div class="carta" id="area-conto">${d.conto ? htmlConto(d.conto) : htmlCreaConto(d)}</div>`;
   contenuto.innerHTML = html;
 
   // --- eventi ---
-  document.getElementById('btn-indietro').onclick = () => { sessioneAperta = null; disegna(); };
+  document.getElementById('btn-indietro').onclick = () => vaiAScheda('tavoli');
   document.getElementById('btn-copia-link').onclick = async () => {
     try {
       await navigator.clipboard.writeText(d.link);
@@ -194,8 +268,49 @@ async function disegnaDettaglioTavolo() {
   };
   const btnOrdini = document.getElementById('btn-ordini');
   if (btnOrdini) btnOrdini.onclick = () => prova(() => api(`/api/cassa/sessioni/${s.id}/ordini`, 'PATCH', { enabled: !s.orders_enabled }));
+  // Modifica / annullo controllato: conferma + motivo breve (finisce nel registro attività)
+  contenuto.querySelectorAll('[data-modifica]').forEach((b) => b.onclick = () => {
+    const r = d.righe.find((x) => x.id === Number(b.dataset.modifica));
+    apriModale(`<h2>✏️ Modifica riga</h2><p><strong>${esc(r.product_name)}</strong> · ${esc(nomi.get(r.customer_id) || '')}</p>
+      <form id="form-modifica-riga">
+        <label for="mr-qta">Quantità</label><input id="mr-qta" type="number" min="1" max="20" value="${r.quantity}" required>
+        <label for="mr-nota">Nota per il reparto</label><input id="mr-nota" maxlength="200" value="${esc(r.note || '')}">
+        <label for="mr-motivo">Motivo della modifica (obbligatorio)</label>
+        <input id="mr-motivo" required minlength="3" maxlength="120" placeholder="es. il cliente ha cambiato idea">
+        <p class="tenue piccolo">Il reparto riceverà un foglio di VARIAZIONE. La modifica viene salvata nel registro attività.</p>
+        <p class="riga"><button type="submit">Conferma modifica</button><button type="button" class="secondario" data-chiudi>Annulla</button></p>
+      </form>`);
+    document.getElementById('form-modifica-riga').onsubmit = (e) => {
+      e.preventDefault();
+      chiudiModale();
+      prova(async () => {
+        await api('/api/cassa/righe/' + r.id, 'PATCH', {
+          quantity: document.getElementById('mr-qta').value,
+          note: document.getElementById('mr-nota').value,
+          motivo: document.getElementById('mr-motivo').value
+        });
+        toast('Riga modificata: variazione inviata al reparto');
+      });
+    };
+  });
   contenuto.querySelectorAll('[data-annulla]').forEach((b) => b.onclick = () => {
-    if (confirm('Annullare la riga? Il reparto riceverà una variazione.')) prova(() => api('/api/cassa/righe/' + b.dataset.annulla, 'DELETE'));
+    const r = d.righe.find((x) => x.id === Number(b.dataset.annulla));
+    apriModale(`<h2>Annullare la riga?</h2><p><strong>${r.quantity} × ${esc(r.product_name)}</strong></p>
+      <form id="form-annulla-riga">
+        <label for="ar-motivo">Motivo dell'annullo (obbligatorio)</label>
+        <input id="ar-motivo" required minlength="3" maxlength="120" placeholder="es. prodotto ordinato due volte">
+        <p class="tenue piccolo">Il reparto riceverà una variazione "ANNULLATO". L'annullo viene salvato nel registro attività.</p>
+        <p class="riga"><button type="submit" class="pericolo">Sì, annulla la riga</button><button type="button" class="secondario" data-chiudi>No</button></p>
+      </form>`);
+    document.getElementById('form-annulla-riga').onsubmit = (e) => {
+      e.preventDefault();
+      const motivo = document.getElementById('ar-motivo').value;
+      chiudiModale();
+      prova(async () => {
+        await api('/api/cassa/righe/' + r.id, 'DELETE', { motivo });
+        toast('Riga annullata');
+      });
+    };
   });
   contenuto.querySelectorAll('[data-storico]').forEach((b) => b.onclick = () => prova(async () => {
     const storico = await api(`/api/cassa/righe/${b.dataset.storico}/storico`);
@@ -249,11 +364,18 @@ const NOMI_MODO = { unico: 'Unico', romana: 'Alla romana', genovese: 'Alla genov
 function htmlConto(c) {
   const inAttesa = c.pagamenti.filter((p) => p.status === 'in_attesa');
   const chiudibile = c.residuo === 0 && inAttesa.length === 0;
+  const giaPagato = c.quote.reduce((t, q) => t + Math.round(q.pagato * 100), 0) / 100;
   return `
-    <div class="riga"><h3 style="margin:0">Conto · ${NOMI_MODO[c.mode]} · Totale ${euro(c.total)}</h3><span class="spazio"></span>
+    <div class="riga"><h3 style="margin:0">Conto · ${NOMI_MODO[c.mode]}</h3><span class="spazio"></span>
       <button class="piccolo secondario" id="btn-annulla-conto">Annulla conto</button></div>
+    <div class="totali-conto">
+      <div><div class="tenue piccolo">Totale conto</div><div class="valore">${euro(c.total)}</div></div>
+      <div><div class="tenue piccolo">Già pagato</div><div class="valore">${euro(giaPagato)}</div></div>
+      <div class="${c.residuo > 0 ? 'residuo-aperto' : ''}"><div class="tenue piccolo">Saldo residuo</div>
+        <div class="valore">${c.residuo > 0 ? '⚠️ ' + euro(c.residuo) : '✅ ' + euro(0)}</div></div>
+    </div>
 
-    <table style="margin-top:0.8rem"><thead><tr><th></th><th>Quota</th><th class="num">Importo</th><th class="num">Pagato</th><th class="num">In attesa</th><th class="num">Residuo</th></tr></thead><tbody>
+    <table style="margin-top:0.8rem"><thead><tr><th></th><th>${c.mode === 'genovese' ? 'Partecipante' : 'Quota'}</th><th class="num">${c.mode === 'genovese' ? 'Subtotale' : 'Importo'}</th><th class="num">Pagato</th><th class="num">In attesa</th><th class="num">Residuo</th></tr></thead><tbody>
     ${c.quote.map((q) => `<tr>
         <td><input type="checkbox" data-quota="${q.id}" data-residuo="${q.residuo - q.in_attesa}" ${q.residuo - q.in_attesa > 0 ? '' : 'disabled'} aria-label="Seleziona ${esc(q.label)}"></td>
         <td>${esc(q.label)}</td><td class="num">${euro(q.amount)}</td><td class="num">${euro(q.pagato)}</td>
@@ -271,7 +393,10 @@ function htmlConto(c) {
       <div><label>&nbsp;</label><button id="btn-paga">Registra pagamento</button></div>
     </div>
     <p id="resto" class="tenue"></p>
-    <p class="tenue piccolo">Seleziona una o più quote: l'importo viene proposto in automatico. Puoi pagare una quota con più metodi (es. parte in contanti e parte con carta).</p>
+    <p id="info-righe" class="avviso info nascosto"></p>
+    <p class="tenue piccolo">Puoi pagare <strong>tutto il conto</strong>, <strong>una o più quote</strong> (selezionale qui sopra) oppure
+      <strong>righe specifiche</strong> (spunta la colonna "Paga" nelle righe ordinate): l'importo viene proposto in automatico.
+      Una quota si può pagare anche con più metodi (es. parte in contanti e parte con carta).</p>
 
     ${inAttesa.map((p) => `
       <div class="avviso info">
@@ -318,6 +443,26 @@ function collegaEventiConto(d) {
       metodo.value === 'contanti' && ricevuti.value && resto >= 0 ? `Resto da dare: ${euro(resto)}` : '';
   }
   contenuto.querySelectorAll('[data-quota]').forEach((q) => q.onchange = aggiornaImporto);
+
+  // Pagamento su righe specifiche: l'importo è la somma delle righe spuntate
+  function righeSelezionate() {
+    return [...contenuto.querySelectorAll('[data-pagariga]:checked')];
+  }
+  contenuto.querySelectorAll('[data-pagariga]').forEach((cb) => cb.onchange = () => {
+    const righe = righeSelezionate();
+    const info = document.getElementById('info-righe');
+    info.classList.toggle('nascosto', !righe.length);
+    if (righe.length) {
+      const somma = righe.reduce((t, r) => t + Math.round(Number(r.dataset.importo) * 100), 0);
+      importo.value = (somma / 100).toFixed(2);
+      importo.readOnly = true;
+      info.textContent = `🧾 Pagamento su ${righe.length} ${righe.length === 1 ? 'riga selezionata' : 'righe selezionate'}: ${euro(somma / 100)}`;
+    } else {
+      importo.readOnly = false;
+      aggiornaImporto();
+    }
+    aggiornaResto();
+  });
   // Se c'è una sola quota la selezioniamo subito
   const libere = contenuto.querySelectorAll('[data-quota]:not(:disabled)');
   if (libere.length === 1) { libere[0].checked = true; aggiornaImporto(); }
@@ -334,7 +479,10 @@ function collegaEventiConto(d) {
     if (metodo.value === 'contanti' && ricevuti.value && Number(ricevuti.value) < Number(importo.value)) {
       throw new Error('I contanti ricevuti sono meno dell\'importo');
     }
-    const r = await api(`/api/cassa/conti/${c.id}/pagamenti`, 'POST', { allocation_ids: ids, method: metodo.value, amount: importo.value });
+    const righe = righeSelezionate().map((r) => Number(r.dataset.pagariga));
+    const r = await api(`/api/cassa/conti/${c.id}/pagamenti`, 'POST',
+      righe.length ? { item_ids: righe, allocation_ids: ids, method: metodo.value }
+        : { allocation_ids: ids, method: metodo.value, amount: importo.value });
     toast(r.elettronico ? '📟 Pagamento inviato al terminale: attendi l\'esito' : '💶 Pagamento in contanti registrato');
   });
 
@@ -366,7 +514,11 @@ function minutiDa(testoData) {
 }
 // ------------------------------------------------------------
 async function disegnaComande() {
-  const righe = await api('/api/cassa/comande' + (repartoComande ? '?reparto=' + repartoComande : ''));
+  const parametri = new URLSearchParams();
+  if (repartoComande) parametri.set('reparto', repartoComande);
+  if (tavoloComande) parametri.set('tavolo', tavoloComande);
+  const [righe, tavoli] = await Promise.all([api('/api/cassa/comande?' + parametri), api('/api/cassa/tavoli')]);
+  const tavoliAperti = tavoli.filter((t) => t.status);
   // Raggruppiamo le righe per ticket
   const tickets = new Map();
   for (const r of righe) {
@@ -375,8 +527,14 @@ async function disegnaComande() {
   }
 
   const filtri = [['', 'Tutti'], ['1', '🍕 Pizzeria'], ['2', '🍝 Ristorante'], ['3', '🍹 Bar']];
-  let html = `<h2>Comande in corso</h2><div class="schede">
-    ${filtri.map(([v, n]) => `<button class="${repartoComande === v ? 'attiva' : ''}" data-reparto="${v}">${n}</button>`).join('')}</div>`;
+  let html = `<h2>Comande in corso</h2><div class="riga"><div class="schede" style="margin:0">
+    ${filtri.map(([v, n]) => `<button class="${repartoComande === v ? 'attiva' : ''}" data-reparto="${v}">${n}</button>`).join('')}</div>
+    <span class="spazio"></span>
+    <label for="filtro-tavolo" style="margin:0">Tavolo</label>
+    <select id="filtro-tavolo" style="width:auto">
+      <option value="">Tutti i tavoli (vista globale)</option>
+      ${tavoliAperti.map((t) => `<option value="${t.number}" ${String(t.number) === tavoloComande ? 'selected' : ''}>Tavolo ${t.number}</option>`).join('')}
+    </select></div>`;
   if (!tickets.size) html += '<p class="tenue">Nessuna comanda in corso. 🎉</p>';
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
@@ -391,7 +549,8 @@ async function disegnaComande() {
         <span class="spazio"></span>
         <span class="timer" title="Arrivata alle ${esc(t.ora.slice(11, 16))}">${ritardo ? '⚠️' : '⏱️'} ${minuti} min${ritardo ? ' · IN RITARDO' : ''}</span></div>
       ${t.righe.map((r) => `<div class="voce">
-          <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}</div>
+          <div><strong>${r.quantity}×</strong> ${esc(r.product_name)}${r.note ? ` <em class="tenue">(${esc(r.note)})</em>` : ''}
+            <div class="tenue piccolo">👤 ${esc(r.cliente)} · ${etichettaStampa(r.esito_stampa)}</div></div>
           <div class="riga">${etichettaStato(r.status)}
             <button class="piccolo secondario" data-riga="${r.id}" data-nuovo="${PROSSIMO[r.status]}">${AZIONE[r.status]}</button></div>
         </div>`).join('')}
@@ -403,6 +562,7 @@ async function disegnaComande() {
   contenuto.innerHTML = html;
 
   contenuto.querySelectorAll('[data-reparto]').forEach((b) => b.onclick = () => { repartoComande = b.dataset.reparto; disegna(); });
+  document.getElementById('filtro-tavolo').onchange = (e) => { tavoloComande = e.target.value; disegna(); };
   contenuto.querySelectorAll('[data-riga]').forEach((b) => b.onclick = () => prova(() =>
     api(`/api/cassa/righe/${b.dataset.riga}/stato`, 'PATCH', { status: b.dataset.nuovo })));
   contenuto.querySelectorAll('[data-avvia-ticket]').forEach((b) => b.onclick = () => prova(() =>
@@ -612,7 +772,9 @@ setInterval(() => {
   const app = !document.getElementById('sezione-app').classList.contains('nascosto');
   if (app && !modaleAperta && !staScrivendo && ['tavoli', 'comande', 'stampanti'].includes(schedaAttiva)) {
     // Nel dettaglio tavolo con un conto aperto non aggiorniamo, per non perdere le quote selezionate
-    if (sessioneAperta && document.querySelector('[data-quota]:checked')) return;
+    if (sessioneAperta && document.querySelector('[data-quota]:checked, [data-pagariga]:checked')) return;
     disegna();
+  } else if (app) {
+    aggiornaBarraStato(); // gli indicatori in alto restano sempre aggiornati
   }
 }, 10000);
