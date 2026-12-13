@@ -40,11 +40,26 @@ function generaCodiceTavolo() {
 }
 
 // Scrive nel registro delle operazioni importanti (audit_log)
-async function registra(chi, azione, dettagli, conn) {
+// rif (facoltativo) dice a quale tavolo si riferisce l'operazione, così il registro
+// si può filtrare per tavolo e modalità di conto. Esempi:
+//   { sessione: 4 }  { riga: 12 }  { ticket: 3 }  { conto: 2 }
+const TROVA_SESSIONE = {
+  sessione: 'SELECT ? AS id',
+  riga: 'SELECT o.session_id AS id FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.id = ?',
+  ticket: 'SELECT o.session_id AS id FROM preparation_tickets t JOIN orders o ON o.id = t.order_id WHERE t.id = ?',
+  conto: 'SELECT session_id AS id FROM table_bills WHERE id = ?'
+};
+async function registra(chi, azione, dettagli, conn, rif) {
   const esecutore = conn || db.conn;
+  let sessionId = null;
+  if (rif) {
+    const [tipo, valore] = Object.entries(rif)[0];
+    const [[trovata]] = await esecutore.query(TROVA_SESSIONE[tipo], [Number(valore)]);
+    sessionId = trovata ? trovata.id : null;
+  }
   await esecutore.query(
-    'INSERT INTO audit_log (actor, action, details) VALUES (?, ?, ?)',
-    [chi, azione, String(dettagli || '').slice(0, 255)]
+    'INSERT INTO audit_log (actor, action, details, session_id) VALUES (?, ?, ?, ?)',
+    [chi, azione, String(dettagli || '').slice(0, 255), sessionId]
   );
 }
 

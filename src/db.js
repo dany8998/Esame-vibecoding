@@ -44,6 +44,7 @@ aggiungiColonna('products', 'spicy', 'INTEGER NOT NULL DEFAULT 0');
 aggiungiColonna('products', 'allergens', "TEXT NOT NULL DEFAULT ''");
 aggiungiColonna('customers', 'privacy_accepted_at', 'TEXT NULL');
 aggiungiColonna('printer_configurations', 'port', 'INTEGER NOT NULL DEFAULT 9100');
+aggiungiColonna('audit_log', 'session_id', 'INTEGER NULL');
 database.exec(`
   CREATE TABLE IF NOT EXISTS preparation_status (
     id INTEGER PRIMARY KEY AUTOINCREMENT, order_item_id INTEGER NOT NULL, from_status TEXT NULL,

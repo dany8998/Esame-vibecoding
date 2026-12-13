@@ -251,3 +251,9 @@ input.nota-riga { margin-top: 0.3rem; font-size: 0.85rem; padding: 0.3rem 0.5rem
   #scheda-mio-ordine .qta { width: 3.4rem; }
 }
 .azioni-riga { margin-top: 0.35rem; gap: 0.3rem; }
+
+/* Filtri dello storico */
+.filtri { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; align-items: end; margin-bottom: 0.8rem; }
+.filtri label { margin: 0 0 0.2rem; font-size: 0.85rem; }
+.pulsanti-filtro { display: flex; gap: 0.4rem; }
+.pulsanti-filtro button { white-space: nowrap; }

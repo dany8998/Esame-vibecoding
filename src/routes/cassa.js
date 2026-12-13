@@ -80,7 +80,7 @@ router.post('/tavoli/:id/apri', gestisci(async (req, res) => {
     if (aperte.length) throw new ErroreApp(400, 'Il tavolo è già aperto');
     const [ris] = await conn.query(
       'INSERT INTO table_sessions (table_id, code, orders_enabled) VALUES (?, ?, TRUE)', [tableId, generaCodiceTavolo()]);
-    await registra('cassa', 'apertura_tavolo', `tavolo ${t.number}`, conn);
+    await registra('cassa', 'apertura_tavolo', `tavolo ${t.number}`, conn, { sessione: ris.insertId });
     return ris.insertId;
   });
   res.status(201).json({ ok: true, session_id: sessionId });
@@ -92,7 +92,7 @@ router.patch('/sessioni/:id/ordini', gestisci(async (req, res) => {
   const ris = await db.query(
     "UPDATE table_sessions SET orders_enabled = ? WHERE id = ? AND status = 'aperta'", [abilita, req.params.id]);
   if (!ris.affectedRows) throw new ErroreApp(400, 'Tavolo non aperto');
-  await registra('cassa', abilita ? 'abilita_ordini' : 'disabilita_ordini', `sessione #${req.params.id}`);
+  await registra('cassa', abilita ? 'abilita_ordini' : 'disabilita_ordini', `sessione #${req.params.id}`, null, { sessione: req.params.id });
   res.json({ ok: true });
 }));
 
@@ -136,7 +136,7 @@ router.post('/sessioni/:id/chiudi-vuoto', gestisci(async (req, res) => {
     const { totale } = await conto.totaliSessione(conn, s.id);
     if (totale > 0) throw new ErroreApp(400, 'Il tavolo ha consumazioni: crea il conto per chiuderlo');
     await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = datetime('now', 'localtime') WHERE id = ?", [s.id]);
-    await registra('cassa', 'chiusura_tavolo_vuoto', `sessione #${s.id}`, conn);
+    await registra('cassa', 'chiusura_tavolo_vuoto', `sessione #${s.id}`, conn, { sessione: s.id });
   });
   res.json({ ok: true });
 }));
@@ -179,7 +179,7 @@ router.patch('/righe/:id/stato', gestisci(async (req, res) => {
     if (!nuovo || req.body.status !== nuovo) throw new ErroreApp(400, `Passaggio di stato non consentito da "${r.status}"`);
     await conn.query('UPDATE order_items SET status = ? WHERE id = ?', [nuovo, r.id]);
     await registraStato(conn, r.id, r.status, nuovo, 'cassa');
-    if (nuovo === 'in_preparazione') await registra('cassa', 'blocco_preparazione', `riga #${r.id} ${r.product_name}`, conn);
+    if (nuovo === 'in_preparazione') await registra('cassa', 'blocco_preparazione', `riga #${r.id} ${r.product_name}`, conn, { riga: r.id });
   });
   res.json({ ok: true });
 }));
@@ -194,7 +194,7 @@ router.post('/ticket/:id/avvia', gestisci(async (req, res) => {
     }
     return righe.length;
   });
-  await registra('cassa', 'blocco_preparazione', `ticket #${req.params.id} (${n} righe)`);
+  await registra('cassa', 'blocco_preparazione', `ticket #${req.params.id} (${n} righe)`, null, { ticket: req.params.id });
   res.json({ ok: true });
 }));
 
@@ -227,7 +227,7 @@ router.patch('/righe/:id', gestisci(async (req, res) => {
     if (r.quantity !== quantita) cambi.push(`quantità da ${r.quantity} a ${quantita}`);
     if ((r.note || '') !== nota) cambi.push(`nota: "${nota || '(nessuna)'}"`);
     await accodaVariazione(conn, r.id, cambi.join(', '));
-    await registra('cassa', 'modifica_riga', `riga #${r.id} ${r.product_name}: ${cambi.join(', ')} · motivo: ${motivo}`, conn);
+    await registra('cassa', 'modifica_riga', `riga #${r.id} ${r.product_name}: ${cambi.join(', ')} · motivo: ${motivo}`, conn, { riga: r.id });
   });
   res.json({ ok: true });
 }));
@@ -240,7 +240,7 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
     await conn.query("UPDATE order_items SET status = 'annullato', updated_at = datetime('now', 'localtime') WHERE id = ?", [r.id]);
     await registraStato(conn, r.id, 'ricevuto', 'annullato', 'cassa');
     await accodaVariazione(conn, r.id, `ANNULLATO (${r.quantity} x) - ${motivo}`);
-    await registra('cassa', 'annullo_riga', `riga #${r.id} ${r.product_name} · motivo: ${motivo}`, conn);
+    await registra('cassa', 'annullo_riga', `riga #${r.id} ${r.product_name} · motivo: ${motivo}`, conn, { riga: r.id });
   });
   res.json({ ok: true });
 }));
@@ -395,7 +395,7 @@ router.post('/sessioni/:id/conto', gestisci(async (req, res) => {
     const id = await conto.creaConto(conn, s.id, req.body.mode, req.body.people);
     // Da ora il tavolo è "in pagamento": niente più ordini né modifiche
     await conn.query("UPDATE table_sessions SET status = 'in_pagamento', orders_enabled = FALSE WHERE id = ?", [s.id]);
-    await registra('cassa', 'creazione_conto', `sessione #${s.id} modalità ${req.body.mode}`, conn);
+    await registra('cassa', 'creazione_conto', `sessione #${s.id} modalità ${req.body.mode}`, conn, { sessione: s.id });
     return id;
   });
   res.status(201).json({ ok: true, bill_id: billId });
@@ -411,7 +411,7 @@ router.delete('/sessioni/:id/conto', gestisci(async (req, res) => {
     if (n > 0) throw new ErroreApp(400, 'Ci sono già pagamenti registrati: non si può annullare il conto');
     await conn.query('DELETE FROM table_bills WHERE id = ?', [b.id]);
     await conn.query("UPDATE table_sessions SET status = 'aperta' WHERE id = ?", [req.params.id]);
-    await registra('cassa', 'annullo_conto', `sessione #${req.params.id}`, conn);
+    await registra('cassa', 'annullo_conto', `sessione #${req.params.id}`, conn, { sessione: req.params.id });
   });
   res.json({ ok: true });
 }));
@@ -446,7 +446,7 @@ router.post('/conti/:id/pagamenti', gestisci(async (req, res) => {
       await conn.query('INSERT INTO payment_items (payment_id, order_item_id) VALUES (?, ?)', [p.id, r.id]);
     }
     const dettaglioRighe = righe.length ? ` righe: ${righe.map((r) => `${r.quantity}x ${r.product_name}`).join(', ')}` : '';
-    await registra('cassa', 'pagamento', `conto #${billId} ${req.body.method} € ${importo} (${p.status})${dettaglioRighe}`, conn);
+    await registra('cassa', 'pagamento', `conto #${billId} ${req.body.method} € ${importo} (${p.status})${dettaglioRighe}`, conn, { conto: billId });
     return { ...p, importo };
   });
   res.status(201).json(pagamento);
@@ -460,7 +460,7 @@ router.post('/pagamenti/:id/esito', gestisci(async (req, res) => {
     if (!p || p.status !== 'in_attesa') throw new ErroreApp(400, 'Pagamento non in attesa di esito');
     await conn.query("UPDATE payments SET status = ?, confirmed_at = datetime('now', 'localtime') WHERE id = ?", [esito, p.id]);
     await conto.aggiornaStatoConto(conn, p.bill_id);
-    await registra('cassa', 'esito_pagamento', `pagamento #${p.id} ${esito}`, conn);
+    await registra('cassa', 'esito_pagamento', `pagamento #${p.id} ${esito}`, conn, { conto: p.bill_id });
   });
   res.json({ ok: true, esito });
 }));
@@ -481,12 +481,12 @@ router.post('/conti/:id/chiudi', gestisci(async (req, res) => {
 
     const doc = await emettiDocumento(conn, b.id);
     if (!doc.ok) {
-      await registra('cassa', 'errore_rt', `conto #${b.id}`, conn);
+      await registra('cassa', 'errore_rt', `conto #${b.id}`, conn, { conto: b.id });
       return doc; // salviamo comunque il tentativo fallito (commit), ma non chiudiamo
     }
     await conn.query("UPDATE table_bills SET status = 'chiuso' WHERE id = ?", [b.id]);
     await conn.query("UPDATE table_sessions SET status = 'chiusa', orders_enabled = FALSE, closed_at = datetime('now', 'localtime') WHERE id = ?", [b.session_id]);
-    await registra('cassa', 'chiusura_conto', `conto #${b.id} doc. ${doc.numero}`, conn);
+    await registra('cassa', 'chiusura_conto', `conto #${b.id} doc. ${doc.numero}`, conn, { conto: b.id });
     return doc;
   });
   if (!esito.ok) {
@@ -564,20 +564,54 @@ router.get('/riepilogo', gestisci(async (req, res) => {
 
 // ---------------- STORICO E REGISTRO ----------------
 
+// ---------------- STORICO CON FILTRI ----------------
+// I filtri arrivano nella query string (tutti facoltativi):
+//   data=2026-12-12  ora_da=19:00  ora_a=23:30  tavolo=5  modo=romana
+//   metodo=contanti  importo_min=10  importo_max=50
+// Ogni filtro compilato aggiunge una condizione al WHERE (sempre con i "?").
+function filtriComuni(q, colonnaData, condizioni, parametri) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.data || '')) { condizioni.push(`date(${colonnaData}) = ?`); parametri.push(q.data); }
+  if (/^\d{2}:\d{2}$/.test(q.ora_da || '')) { condizioni.push(`time(${colonnaData}) >= ?`); parametri.push(q.ora_da + ':00'); }
+  if (/^\d{2}:\d{2}$/.test(q.ora_a || '')) { condizioni.push(`time(${colonnaData}) <= ?`); parametri.push(q.ora_a + ':59'); }
+  const tavolo = parseInt(q.tavolo, 10);
+  if (tavolo) { condizioni.push('rt.number = ?'); parametri.push(tavolo); }
+  if (['unico', 'romana', 'genovese'].includes(q.modo)) { condizioni.push('b.mode = ?'); parametri.push(q.modo); }
+}
+
 router.get('/transazioni', gestisci(async (req, res) => {
+  const condizioni = [];
+  const parametri = [];
+  filtriComuni(req.query, 'p.created_at', condizioni, parametri);
+  if (req.query.metodo) { condizioni.push('p.method_code = ?'); parametri.push(String(req.query.metodo)); }
+  const min = parseFloat(String(req.query.importo_min || '').replace(',', '.'));
+  const max = parseFloat(String(req.query.importo_max || '').replace(',', '.'));
+  if (!isNaN(min)) { condizioni.push('p.amount >= ?'); parametri.push(min); }
+  if (!isNaN(max)) { condizioni.push('p.amount <= ?'); parametri.push(max); }
   const righe = await db.query(
-    `SELECT p.id, p.amount, p.status, p.created_at, m.name AS metodo, rt.number AS tavolo, b.mode
+    `SELECT p.id, p.amount, p.status, p.created_at, p.method_code, m.name AS metodo, rt.number AS tavolo, b.mode
        FROM payments p
        JOIN payment_methods m ON m.code = p.method_code
        JOIN table_bills b ON b.id = p.bill_id
        JOIN table_sessions s ON s.id = b.session_id
        JOIN restaurant_tables rt ON rt.id = s.table_id
-      ORDER BY p.id DESC LIMIT 100`);
+      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}
+      ORDER BY p.id DESC LIMIT 100`, parametri);
   res.json(righe);
 }));
 
+// Registro operazioni: il tavolo e la modalità di conto si trovano dalla sessione collegata
 router.get('/registro', gestisci(async (req, res) => {
-  res.json(await db.query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 100'));
+  const condizioni = [];
+  const parametri = [];
+  filtriComuni(req.query, 'a.created_at', condizioni, parametri);
+  res.json(await db.query(
+    `SELECT a.*, rt.number AS tavolo, b.mode
+       FROM audit_log a
+       LEFT JOIN table_sessions s ON s.id = a.session_id
+       LEFT JOIN restaurant_tables rt ON rt.id = s.table_id
+       LEFT JOIN table_bills b ON b.session_id = s.id
+      ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}
+      ORDER BY a.id DESC LIMIT 100`, parametri));
 }));
 
 module.exports = router;

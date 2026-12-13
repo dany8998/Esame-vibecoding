@@ -180,7 +180,7 @@ router.post('/ordini', gestisci(async (req, res) => {
     // Mettiamo in coda di stampa un ticket per reparto
     for (const ticketId of ticketPerReparto.values()) await accodaComanda(conn, ticketId);
 
-    await registra(`cliente #${customerId}`, 'nuovo_ordine', `ordine #${ordine.insertId} tavolo ${tavolo.table_number}`, conn);
+    await registra(`cliente #${customerId}`, 'nuovo_ordine', `ordine #${ordine.insertId} tavolo ${tavolo.table_number}`, conn, { sessione: tavolo.session_id });
     return ordine.insertId;
   });
 
@@ -256,7 +256,7 @@ router.patch('/righe/:id', gestisci(async (req, res) => {
     await conn.query("UPDATE order_items SET quantity = ?, note = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
       [quantita, nota, r.id]);
     await accodaVariazione(conn, r.id, cambi.join(', '));
-    await registra(`cliente #${req.session.customerId}`, 'modifica_riga', `riga #${r.id}: ${cambi.join(', ')}`, conn);
+    await registra(`cliente #${req.session.customerId}`, 'modifica_riga', `riga #${r.id}: ${cambi.join(', ')}`, conn, { riga: r.id });
   });
   res.json({ ok: true });
 }));
@@ -268,7 +268,7 @@ router.delete('/righe/:id', gestisci(async (req, res) => {
     await conn.query("UPDATE order_items SET status = 'annullato' WHERE id = ?", [r.id]);
     await registraStato(conn, r.id, 'ricevuto', 'annullato', `cliente #${req.session.customerId}`);
     await accodaVariazione(conn, r.id, `ANNULLATO (${r.quantity} x)`);
-    await registra(`cliente #${req.session.customerId}`, 'annullo_riga', `riga #${r.id}`, conn);
+    await registra(`cliente #${req.session.customerId}`, 'annullo_riga', `riga #${r.id}`, conn, { riga: r.id });
   });
   res.json({ ok: true });
 }));
