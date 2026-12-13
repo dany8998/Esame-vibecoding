@@ -317,3 +317,11 @@ kbd { display: inline-block; min-width: 1.6rem; padding: 0.1rem 0.4rem; border: 
   .barra-stato .indicatore { font-size: 0.75rem; }
 }
 body:has(#carrello:not(.nascosto)) #toasts { bottom: 8rem; }
+
+/* Allergeni nel menù */
+.info-allergeni { padding: 0.8rem 1.2rem; }
+.info-allergeni summary { cursor: pointer; font-weight: 700; color: var(--primario); }
+.info-allergeni ul { padding-left: 1.2rem; margin: 0.4rem 0; }
+.info-allergeni li { margin: 0.3rem 0; list-style: none; text-indent: -1.4rem; padding-left: 0.2rem; }
+.allergene { display: inline-block; padding: 0.05rem 0.5rem; margin: 0.1rem 0; border-radius: 999px;
+  border: 1px solid var(--attenzione); color: var(--testo); font-size: 0.78rem; }

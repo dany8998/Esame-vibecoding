@@ -32,10 +32,10 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - Registrazione obbligatoria (nome, cognome, email, password) con **informativa privacy** essenziale da accettare, e login.
 - Lingua **italiano / inglese** e tema **chiaro / scuro**.
 - Accesso al tavolo con QR code o con il codice di 6 caratteri.
-- **Menù ufficiale** (dal PDF): 10 piatti per reparto (Pizzeria, Ristorante, Bar), con prezzi, descrizioni IT/EN, allergeni e un'**immagine** per ogni piatto. Carrello con note.
+- **Menù ufficiale** (dal PDF): 10 piatti per reparto (Pizzeria, Ristorante, Bar), con prezzi, descrizioni IT/EN, allergeni e un'**immagine** per ogni piatto (foto generate con IA per pizze e piatti, disegni per le bevande). Carrello con note.
 - Pensato per il **telefono**: pulsanti grandi e facili da toccare, schede che scorrono di lato.
 - Se la cassa non ha ancora abilitato il tavolo compare un **avviso di attesa** chiaro e il pulsante "Aggiungi" è disattivato.
-- **Allergeni** indicati su ogni piatto (glutine, frutta a guscio, soia, sesamo…), tradotti in IT/EN.
+- **Allergeni** indicati su ogni piatto ("Contiene: glutine, frutta a guscio…"), tradotti in IT/EN, e un riquadro **Informazioni sugli allergeni** sopra il menù: i 14 allergeni UE, cucina 100% vegetale, possibili tracce, avviso per i celiaci e invito a scrivere le allergie nella nota e ad avvisare il personale.
 - Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
 - **Mio riepilogo**: le proprie righe con lo stato (icona + scritta: Ricevuto, In preparazione, Pronto, Consegnato). Finché una riga è "Ricevuto" si possono cambiare **quantità e nota** o annullarla; poi è bloccata 🔒.
 - **Pre-conto del tavolo**: tutto il tavolo, **senza i nomi degli altri clienti**. Entrambe le viste sono marcate "Riepilogo non fiscale".
@@ -98,6 +98,10 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 | Scorciatoie da tastiera | Comande su tablet | Stato vuoto |
 |---|---|---|
 | ![](docs/screenshot/26-scorciatoie-tastiera.png) | ![](docs/screenshot/27-comande-tablet.png) | ![](docs/screenshot/28-stato-vuoto.png) |
+
+| Informazioni sugli allergeni e foto dei piatti |
+|---|
+| ![](docs/screenshot/29-info-allergeni.png) |
 
 | Totale / Già pagato / Saldo residuo e pagamento su righe | Storico con filtri |
 |---|---|
@@ -318,7 +322,7 @@ Un progetto scolastico deve girare su un normale computer, quindi alcune parti s
 
 ### 8.3 Altre scelte
 
-- **Immagini dei piatti**: sono **illustrazioni originali disegnate per questo progetto** (file SVG in `public/img/piatti/`), non foto del locale né immagini prese da internet, quindi non ci sono licenze da citare. Per usare foto vere basta copiarle (JPG, PNG o WebP) in quella cartella e sceglierle dalla cassa: **Menù → Modifica → Immagine del piatto**.
+- **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Le bevande usano **illustrazioni originali** disegnate per il progetto (SVG). Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
 - **Suoni**: sono generati dal browser (Web Audio API), senza file audio. Alcuni browser li fanno partire solo dopo il primo clic sulla pagina (per esempio dopo il login).
 
 - La tabella dei tavoli si chiama `restaurant_tables` invece di `tables`, perché `tables` è una parola riservata in diversi database.
