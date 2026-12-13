@@ -135,9 +135,10 @@ document.getElementById('btn-esci').addEventListener('click', async () => {
 // ------------------------------------------------------------
 // NAVIGAZIONE TRA LE SCHEDE
 // ------------------------------------------------------------
-function vaiAScheda(nome) {
+// sessione (facoltativa): apre direttamente il dettaglio di quel tavolo
+function vaiAScheda(nome, sessione = null) {
   schedaAttiva = nome;
-  sessioneAperta = null;
+  sessioneAperta = sessione;
   document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b.dataset.scheda === nome));
   // Se la scheda ci mette più di un attimo a caricare mostriamo la rotellina
   const attesa = setTimeout(() => { contenuto.innerHTML = htmlCaricamento(); }, 150);
@@ -1144,6 +1145,15 @@ async function controllaNovita() {
   await controllaRichieste();
 }
 
+// Tasto R: apre il dettaglio del tavolo con la richiesta aperta più vecchia
+async function apriProssimaRichiesta() {
+  const richieste = await api('/api/cassa/richieste').catch(() => []);
+  if (!richieste.length) return toast('Nessuna richiesta aperta dai tavoli', 'info');
+  const r = richieste[0]; // il server le restituisce dalla più vecchia
+  vaiAScheda('tavoli', r.session_id);
+  toast(`Tavolo ${r.tavolo}: ${r.kind === 'conto' ? 'chiede il conto' : 'chiama il cameriere'}`, 'avviso');
+}
+
 // Richieste dei clienti (cameriere / conto): avviso, suono e badge sulla scheda Tavoli
 let richiesteViste = null;
 async function controllaRichieste() {
@@ -1166,7 +1176,7 @@ setInterval(controllaNovita, 8000);
 
 // ------------------------------------------------------------
 // SCORCIATOIE DA TASTIERA
-//   1-7 = schede · M = mappa tavoli · S = suoni · T = tema · ? = aiuto · Esc = chiudi finestra
+//   1-7 = schede · R = prossima richiesta dai tavoli · S = suoni · T = tema · ? = aiuto · Esc = chiudi finestra
 // (non funzionano mentre si scrive in un campo)
 // ------------------------------------------------------------
 const SCHEDE_TASTI = ['tavoli', 'comande', 'stampanti', 'prodotti', 'fiscale', 'riepilogo', 'storico'];
@@ -1175,7 +1185,7 @@ function mostraAiutoTastiera() {
   apriModale(`<h2>${icona('keyboard')} Scorciatoie da tastiera</h2>
     <table><tbody>
       ${nomi.map((n, i) => `<tr><td><kbd>${i + 1}</kbd></td><td>${esc(n)}</td></tr>`).join('')}
-      <tr><td><kbd>M</kbd></td><td>${icona('map')} Torna alla mappa dei tavoli</td></tr>
+      <tr><td><kbd>R</kbd></td><td>${icona('hand')} Apre il tavolo che chiama il cameriere o chiede il conto (dal più vecchio)</td></tr>
       <tr><td><kbd>S</kbd></td><td>${icona('bell')} Suoni degli avvisi sì/no</td></tr>
       <tr><td><kbd>T</kbd></td><td>${icona('sun-moon')} Tema chiaro/scuro</td></tr>
       <tr><td><kbd>?</kbd></td><td>Questo aiuto</td></tr>
@@ -1195,7 +1205,7 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('.conferma-sfondo') || modaleAperta) return;
   const tasto = e.key.toLowerCase();
   if (/^[1-7]$/.test(tasto)) vaiAScheda(SCHEDE_TASTI[Number(tasto) - 1]);
-  else if (tasto === 'm') vaiAScheda('tavoli');
+  else if (tasto === 'r') apriProssimaRichiesta();
   else if (tasto === 's') cambiaSuoni();
   else if (tasto === 't') document.getElementById('btn-tema').click();
   else if (e.key === '?') mostraAiutoTastiera();

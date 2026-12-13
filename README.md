@@ -50,7 +50,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 ### Gestionale / cassa
 - **Avvisi**: quando arriva una nuova comanda o un piatto diventa "Pronto" compare una notifica e si sente un suono (🔔 in alto per silenziarlo). Sulla scheda Comande un numero rosso dice quante comande aspettano di essere avviate.
 - **Notifiche a comparsa** per ogni azione riuscita o fallita, e una **finestra di conferma** prima delle azioni importanti (aprire o chiudere un tavolo, annullare un conto, eliminare un prodotto). Sul sito clienti anche prima di annullare una riga o svuotare il carrello.
-- **Scorciatoie da tastiera**: `1`–`7` per le schede, `M` mappa tavoli, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
+- **Scorciatoie da tastiera**: `1`–`7` per le schede (`1` è anche il ritorno alla mappa dei tavoli), `R` apre il tavolo che chiama il cameriere o chiede il conto, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
 - Funziona anche su **tablet**: pulsanti più grandi, soprattutto nelle Comande.
 - **Barra di stato in alto** sempre visibile: tavolo selezionato, pulsante 🗺️ per tornare alla mappa, indicatori di **rete**, **stampanti** e **registratore telematico** (verde = ok, rosso = problema).
 - **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
