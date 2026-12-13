@@ -189,7 +189,9 @@ document.querySelectorAll('[data-scheda]').forEach((btn) => {
     schedaAttiva = btn.dataset.scheda;
     document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b === btn));
     ['menu', 'mio-ordine', 'preconto'].forEach((s) => {
-      document.getElementById('scheda-' + s).classList.toggle('nascosto', s !== schedaAttiva);
+      const scheda = document.getElementById('scheda-' + s);
+      scheda.classList.toggle('nascosto', s !== schedaAttiva);
+      if (s === schedaAttiva && !scheda.innerHTML.trim()) scheda.innerHTML = htmlCaricamento(t('caricamento'));
     });
     caricaTavolo();
   });
@@ -203,10 +205,12 @@ async function mostraMenu() {
   const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', '🌾 ' + t('senza_glutine')], ['piccante', '🌶️ ' + t('piccante')]];
   let html = `<div class="schede" aria-label="${t('filtra')}">
     ${filtri.map(([v, n]) => `<button class="piccolo ${filtroMenu === v ? 'attiva' : ''}" data-filtro="${v}" aria-pressed="${filtroMenu === v}">${n}</button>`).join('')}</div>`;
+  let mostrati = 0;
   for (const reparto of menu) {
     const prodotti = reparto.prodotti.filter((p) =>
       filtroMenu === 'tutti' || (filtroMenu === 'senza_glutine' && p.gluten_free) || (filtroMenu === 'piccante' && p.spicy));
     if (!prodotti.length) continue;
+    mostrati += prodotti.length;
     html += `<h2>${icone[reparto.code] || ''} ${esc(reparto.name)}</h2><div class="griglia">`;
     for (const p of prodotti) {
       const caratteristiche =
@@ -214,6 +218,8 @@ async function mostraMenu() {
         (p.spicy ? `<span class="caratteristica">🌶️ ${t('piccante')}</span>` : '');
       html += `
         <article class="carta prodotto">
+          ${p.image ? `<img class="foto-piatto" src="/${esc(p.image)}" alt="" loading="lazy">`
+            : `<div class="foto-piatto segnaposto" aria-hidden="true">${icone[reparto.code] || '🍽️'}</div>`}
           <h3 style="margin:0">${esc(p.name)}</h3>
           ${caratteristiche ? `<div>${caratteristiche}</div>` : ''}
           <div class="descrizione">${esc(p.description)}</div>
@@ -229,6 +235,7 @@ async function mostraMenu() {
     }
     html += '</div>';
   }
+  if (!mostrati) html += htmlVuoto('🔍', t('nessun_piatto_filtro'));
   const contenitore = document.getElementById('scheda-menu');
   contenitore.innerHTML = html;
   contenitore.querySelectorAll('[data-filtro]').forEach((btn) => {
@@ -250,7 +257,7 @@ function aggiungiAlCarrello(id) {
   const esistente = carrello.find((c) => c.product_id === id);
   if (esistente) esistente.quantity++;
   else carrello.push({ product_id: id, quantity: 1, note: '' });
-  toast('+1 ' + p.name);
+  toast('+1 ' + p.name, 'info');
   aggiornaCarrello();
 }
 
@@ -288,7 +295,11 @@ function aggiornaCarrello() {
   }));
 }
 
-document.getElementById('btn-svuota').addEventListener('click', () => { carrello = []; aggiornaCarrello(); });
+document.getElementById('btn-svuota').addEventListener('click', async () => {
+  if (!(await conferma({ titolo: t('conferma_svuota'), ok: t('svuota'), annulla: t('no') }))) return;
+  carrello = [];
+  aggiornaCarrello();
+});
 
 document.getElementById('btn-invia').addEventListener('click', async () => {
   try {
@@ -297,7 +308,7 @@ document.getElementById('btn-invia').addEventListener('click', async () => {
     toast(t('ordine_inviato'));
     aggiornaCarrello();
   } catch (err) {
-    toast(testoErrore(err));
+    toast(testoErrore(err), 'errore');
     caricaTavolo();
   }
 });
@@ -310,7 +321,7 @@ function etichettaStato(stato) {
 async function mostraMioOrdine() {
   const dati = await api('/api/cliente/riepilogo?lang=' + lingua);
   const box = document.getElementById('scheda-mio-ordine');
-  if (!dati.righe.length) { box.innerHTML = `<p>${t('nessun_ordine')}</p>`; return; }
+  if (!dati.righe.length) { box.innerHTML = htmlVuoto('🍽️', t('nessun_ordine'), t('nessun_ordine_aiuto')); return; }
 
   let html = `<div class="riga"><h2 style="margin:0">${t('mio_ordine')}</h2><span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div><table><thead><tr>
       <th>${t('prodotto')}</th><th>${t('qta')}</th><th>${t('stato')}</th><th class="num">${t('importo')}</th>
@@ -345,15 +356,15 @@ async function mostraMioOrdine() {
         note: document.getElementById('n-' + btn.dataset.salva).value
       });
       toast(t('aggiornato'));
-    } catch (err) { toast(testoErrore(err)); }
+    } catch (err) { toast(testoErrore(err), 'errore'); }
     mostraMioOrdine();
   }));
   box.querySelectorAll('[data-annulla]').forEach((btn) => btn.addEventListener('click', async () => {
-    if (!confirm(t('conferma_annullo'))) return;
+    if (!(await conferma({ titolo: t('conferma_annullo'), ok: t('si_annulla'), annulla: t('no'), pericolo: true }))) return;
     try {
       await api('/api/cliente/righe/' + btn.dataset.annulla, 'DELETE');
       toast(t('aggiornato'));
-    } catch (err) { toast(testoErrore(err)); }
+    } catch (err) { toast(testoErrore(err), 'errore'); }
     mostraMioOrdine();
   }));
 }
@@ -361,6 +372,10 @@ async function mostraMioOrdine() {
 // ---- PRE-CONTO DEL TAVOLO (senza nomi degli altri clienti) ----
 async function mostraPreconto() {
   const dati = await api('/api/cliente/preconto?lang=' + lingua);
+  if (!dati.righe.length) {
+    document.getElementById('scheda-preconto').innerHTML = htmlVuoto('🧾', t('preconto_vuoto'), t('nessun_ordine_aiuto'));
+    return;
+  }
   let html = `<div class="riga"><h2 style="margin:0">${t('preconto')} · ${t('tavolo')} ${dati.table_number || ''}</h2>
     <span class="etichetta-non-fiscale">🧾 ${t('non_fiscale')}</span></div>
     <table><thead><tr><th>${t('qta')}</th><th>${t('prodotto')}</th><th class="num">${t('importo')}</th></tr></thead><tbody>`;

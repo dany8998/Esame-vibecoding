@@ -146,11 +146,22 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .avviso.ok { border-color: var(--ok); }
 .avviso.info { border-color: var(--sage); }
 
+/* Notifiche a comparsa: si impilano in basso al centro */
+#toasts { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 200;
+  display: flex; flex-direction: column; gap: 0.5rem; align-items: center; width: min(520px, 92vw); pointer-events: none; }
 .toast {
-  position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 100;
-  background: var(--testo); color: var(--sfondo); padding: 0.7rem 1.2rem; border-radius: 999px;
-  box-shadow: var(--ombra); max-width: 90vw;
+  pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; width: 100%;
+  background: var(--superficie); color: var(--testo); padding: 0.65rem 0.8rem 0.65rem 1rem; border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); border-left: 6px solid var(--ok); animation: entra 0.2s ease-out;
 }
+.toast > span:nth-child(2) { flex: 1; }
+.toast-errore { border-left-color: var(--errore); }
+.toast-avviso { border-left-color: var(--attenzione); font-weight: 600; }
+.toast-info { border-left-color: var(--sage); }
+.toast-icona { font-size: 1.2rem; }
+.toast-chiudi { background: none; border: none; color: var(--testo-tenue); font-size: 1.3rem; padding: 0 0.4rem; }
+@keyframes entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast, .rotella { animation: none !important; } }
 
 /* ---------- Finestra modale ---------- */
 .modale-sfondo { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 1rem; }
@@ -263,3 +274,46 @@ input.nota-riga { margin-top: 0.3rem; font-size: 0.85rem; padding: 0.3rem 0.5rem
 a.pulsante-link { display: inline-block; padding: 0.35rem 0.8rem; border-radius: 999px; border: 2px solid var(--primario);
   color: var(--primario); text-decoration: none; font-weight: 600; }
 a.pulsante-link:hover { background: var(--primario); color: var(--primario-testo); }
+
+/* ---------- Migliorie all'interfaccia ---------- */
+.conferma-sfondo { z-index: 150; }
+.caricamento { display: flex; align-items: center; justify-content: center; gap: 0.7rem; padding: 2.5rem 1rem; color: var(--testo-tenue); }
+.rotella { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 3px solid var(--bordo); border-top-color: var(--primario);
+  animation: gira 0.8s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.vuoto { text-align: center; padding: 2rem 1rem; }
+.vuoto-icona { font-size: 2.6rem; line-height: 1; margin-bottom: 0.5rem; }
+.vuoto-titolo { font-weight: 700; font-size: 1.05rem; margin-bottom: 0.2rem; }
+.badge { display: inline-block; min-width: 1.4rem; padding: 0 0.4rem; margin-left: 0.2rem; border-radius: 999px;
+  background: var(--errore); color: #fff; font-size: 0.8rem; line-height: 1.4rem; text-align: center; }
+kbd { display: inline-block; min-width: 1.6rem; padding: 0.1rem 0.4rem; border: 1px solid var(--bordo); border-bottom-width: 3px;
+  border-radius: 6px; background: var(--superficie-2); font-family: monospace; text-align: center; }
+/* Immagini dei piatti */
+.foto-piatto { display: block; width: calc(100% + 2.4rem); margin: -1.2rem -1.2rem 0.6rem; aspect-ratio: 400 / 260;
+  object-fit: cover; border-radius: var(--raggio) var(--raggio) 0 0; background: var(--superficie-2); }
+.foto-piatto.segnaposto { display: flex; align-items: center; justify-content: center; font-size: 3rem; }
+.anteprima-piatto { width: 90px; border-radius: 8px; border: 1px solid var(--bordo); }
+
+/* Tablet e telefono: pulsanti più grandi e facili da toccare */
+@media (max-width: 900px), (pointer: coarse) {
+  button, a.pulsante-link, select, input { min-height: 44px; }
+  button.piccolo { min-height: 40px; padding: 0.4rem 0.9rem; font-size: 0.95rem; }
+  input[type="checkbox"], input[type="radio"] { min-height: 0; width: 1.3rem; height: 1.3rem; }
+  .schede { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; padding-bottom: 0.3rem; }
+  .schede button { flex: 0 0 auto; }
+  .barra { flex-wrap: wrap; }
+  .barra-stato { order: 3; width: 100%; }
+  .ticket .voce .riga button { min-height: 48px; font-size: 1rem; }
+  [data-avvia-ticket] { width: 100%; min-height: 48px; font-size: 1rem; }
+}
+@media (max-width: 700px) {
+  .contenitore { padding: 0.8rem; }
+  .griglia { grid-template-columns: 1fr !important; }
+  .griglia.mappa-tavoli { grid-template-columns: repeat(2, 1fr) !important; }
+  .prodotto [data-aggiungi] { min-height: 48px; padding: 0.5rem 1.2rem; font-size: 1rem; }
+  .carrello .riga button { min-height: 48px; }
+  .tavolo { min-height: 0; }
+  .barra .logo { height: 40px; }
+  .barra-stato .indicatore { font-size: 0.75rem; }
+}
+body:has(#carrello:not(.nascosto)) #toasts { bottom: 8rem; }

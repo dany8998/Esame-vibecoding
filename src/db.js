@@ -37,7 +37,9 @@ database.exec('PRAGMA foreign_keys = ON;'); // fa rispettare le FOREIGN KEY
 // ---------------------------------------------------------------
 function aggiungiColonna(tabella, colonna, definizione) {
   const colonne = database.prepare(`PRAGMA table_info(${tabella})`).all().map((c) => c.name);
-  if (!colonne.includes(colonna)) database.exec(`ALTER TABLE ${tabella} ADD COLUMN ${colonna} ${definizione}`);
+  if (colonne.includes(colonna)) return false;
+  database.exec(`ALTER TABLE ${tabella} ADD COLUMN ${colonna} ${definizione}`);
+  return true;
 }
 aggiungiColonna('products', 'gluten_free', 'INTEGER NOT NULL DEFAULT 0');
 aggiungiColonna('products', 'spicy', 'INTEGER NOT NULL DEFAULT 0');
@@ -45,6 +47,12 @@ aggiungiColonna('products', 'allergens', "TEXT NOT NULL DEFAULT ''");
 aggiungiColonna('customers', 'privacy_accepted_at', 'TEXT NULL');
 aggiungiColonna('printer_configurations', 'port', 'INTEGER NOT NULL DEFAULT 9100');
 aggiungiColonna('audit_log', 'session_id', 'INTEGER NULL');
+if (aggiungiColonna('products', 'image', "TEXT NOT NULL DEFAULT ''")) {
+  // Database creato prima delle immagini: copiamo le immagini dei piatti dal seed
+  const righe = fs.readFileSync(path.join(__dirname, '..', 'database', 'seed.sql'), 'utf8')
+    .split('\n').filter((r) => r.startsWith('UPDATE products SET image'));
+  database.exec(righe.join('\n'));
+}
 // Indici per le ricerche dello storico (se mancano li crea)
 database.exec(`CREATE INDEX IF NOT EXISTS idx_payments_data   ON payments (created_at);
 CREATE INDEX IF NOT EXISTS idx_payments_conto  ON payments (bill_id);

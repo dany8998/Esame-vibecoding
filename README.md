@@ -32,7 +32,8 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - Registrazione obbligatoria (nome, cognome, email, password) con **informativa privacy** essenziale da accettare, e login.
 - Lingua **italiano / inglese** e tema **chiaro / scuro**.
 - Accesso al tavolo con QR code o con il codice di 6 caratteri.
-- **Menù ufficiale** (dal PDF): 10 piatti per reparto (Pizzeria, Ristorante, Bar), con prezzi, descrizioni IT/EN e allergeni. Carrello con note.
+- **Menù ufficiale** (dal PDF): 10 piatti per reparto (Pizzeria, Ristorante, Bar), con prezzi, descrizioni IT/EN, allergeni e un'**immagine** per ogni piatto. Carrello con note.
+- Pensato per il **telefono**: pulsanti grandi e facili da toccare, schede che scorrono di lato.
 - Se la cassa non ha ancora abilitato il tavolo compare un **avviso di attesa** chiaro e il pulsante "Aggiungi" è disattivato.
 - **Allergeni** indicati su ogni piatto (glutine, frutta a guscio, soia, sesamo…), tradotti in IT/EN.
 - Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
@@ -40,6 +41,10 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - **Pre-conto del tavolo**: tutto il tavolo, **senza i nomi degli altri clienti**. Entrambe le viste sono marcate "Riepilogo non fiscale".
 
 ### Gestionale / cassa
+- **Avvisi**: quando arriva una nuova comanda o un piatto diventa "Pronto" compare una notifica e si sente un suono (🔔 in alto per silenziarlo). Sulla scheda Comande un numero rosso dice quante comande aspettano di essere avviate.
+- **Notifiche a comparsa** per ogni azione riuscita o fallita, e una **finestra di conferma** prima delle azioni importanti (aprire o chiudere un tavolo, annullare un conto, eliminare un prodotto). Sul sito clienti anche prima di annullare una riga o svuotare il carrello.
+- **Scorciatoie da tastiera**: `1`–`7` per le schede, `M` mappa tavoli, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
+- Funziona anche su **tablet**: pulsanti più grandi, soprattutto nelle Comande.
 - **Barra di stato in alto** sempre visibile: tavolo selezionato, pulsante 🗺️ per tornare alla mappa, indicatori di **rete**, **stampanti** e **registratore telematico** (verde = ok, rosso = problema).
 - **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
 - **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Filtro per reparto e per **tavolo** (o vista globale); per ogni riga si vede il cliente e l'esito della stampa. Ogni riga avanza di stato; quando è "In preparazione" né il cliente né la cassa la possono più toccare.
@@ -83,6 +88,16 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 | Barra di stato ed errore di stampa | Modifica riga con motivo | Comande filtrate per tavolo |
 |---|---|---|
 | ![](docs/screenshot/18-barra-stato-errore-stampa.png) | ![](docs/screenshot/19-modifica-riga-motivo.png) | ![](docs/screenshot/21-comande-per-tavolo.png) |
+
+**Migliorie all'interfaccia**
+
+| Menù con immagini (telefono) | Avviso di nuova comanda | Conferma prima delle azioni |
+|---|---|---|
+| ![](docs/screenshot/23-menu-con-immagini.png) | ![](docs/screenshot/24-avviso-nuova-comanda.png) | ![](docs/screenshot/25-conferma.png) |
+
+| Scorciatoie da tastiera | Comande su tablet | Stato vuoto |
+|---|---|---|
+| ![](docs/screenshot/26-scorciatoie-tastiera.png) | ![](docs/screenshot/27-comande-tablet.png) | ![](docs/screenshot/28-stato-vuoto.png) |
 
 | Totale / Già pagato / Saldo residuo e pagamento su righe | Storico con filtri |
 |---|---|
@@ -302,6 +317,9 @@ Un progetto scolastico deve girare su un normale computer, quindi alcune parti s
 | Informativa privacy validata dal consulente | Testo di esempio | Il testo definitivo va scritto con il consulente (par. 10, step 1.4). |
 
 ### 8.3 Altre scelte
+
+- **Immagini dei piatti**: sono **illustrazioni originali disegnate per questo progetto** (file SVG in `public/img/piatti/`), non foto del locale né immagini prese da internet, quindi non ci sono licenze da citare. Per usare foto vere basta copiarle (JPG, PNG o WebP) in quella cartella e sceglierle dalla cassa: **Menù → Modifica → Immagine del piatto**.
+- **Suoni**: sono generati dal browser (Web Audio API), senza file audio. Alcuni browser li fanno partire solo dopo il primo clic sulla pagina (per esempio dopo il login).
 
 - La tabella dei tavoli si chiama `restaurant_tables` invece di `tables`, perché `tables` è una parola riservata in diversi database.
 - Per far "sedere" il cliente il QR contiene un **codice casuale di 6 caratteri** generato a ogni apertura del tavolo.

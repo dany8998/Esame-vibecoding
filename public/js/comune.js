@@ -31,14 +31,70 @@ function esc(testo) {
   return String(testo ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Messaggio temporaneo in basso
-function toast(messaggio) {
+// --- NOTIFICHE A COMPARSA (toast) ------------------------------
+// Al posto degli avvisi del browser. tipo: 'ok' | 'errore' | 'avviso' | 'info'
+// Se il tipo non è indicato lo indoviniamo dall'icona iniziale del messaggio.
+const ICONE_TOAST = { ok: '✅', errore: '⚠️', avviso: '🔔', info: 'ℹ️' };
+function toast(messaggio, tipo) {
+  if (!tipo) tipo = /^(⚠️|❌)/.test(messaggio) ? 'errore' : 'ok';
+  let contenitore = document.getElementById('toasts');
+  if (!contenitore) {
+    contenitore = document.createElement('div');
+    contenitore.id = 'toasts';
+    document.body.appendChild(contenitore);
+  }
   const div = document.createElement('div');
-  div.className = 'toast';
-  div.setAttribute('role', 'status');
-  div.textContent = messaggio;
-  document.body.appendChild(div);
-  setTimeout(() => div.remove(), 3500);
+  div.className = 'toast toast-' + tipo;
+  div.setAttribute('role', tipo === 'errore' ? 'alert' : 'status');
+  const testo = String(messaggio).replace(/^(⚠️|❌|✅)\s*/u, '');
+  div.innerHTML = `<span class="toast-icona" aria-hidden="true">${ICONE_TOAST[tipo]}</span><span>${esc(testo)}</span>
+    <button class="toast-chiudi" aria-label="Chiudi">×</button>`;
+  div.querySelector('button').onclick = () => div.remove();
+  contenitore.appendChild(div);
+  setTimeout(() => div.remove(), tipo === 'errore' ? 6000 : 3500);
+}
+
+// --- CONFERMA PRIMA DELLE AZIONI IMPORTANTI --------------------
+// Finestra di conferma al posto di confirm(). Si usa così:
+//   if (!(await conferma({ titolo: 'Annullare?', testo: '...', pericolo: true }))) return;
+// Restituisce true (conferma) o false (annulla, Esc o clic fuori).
+function conferma({ titolo, testo = '', ok = 'Conferma', annulla = 'Annulla', pericolo = false }) {
+  return new Promise((risolvi) => {
+    const sfondo = document.createElement('div');
+    sfondo.className = 'modale-sfondo conferma-sfondo';
+    sfondo.innerHTML = `<div class="modale" role="alertdialog" aria-modal="true" aria-labelledby="conferma-titolo">
+        <h2 id="conferma-titolo">${pericolo ? '⚠️ ' : ''}${esc(titolo)}</h2>
+        ${testo ? `<p>${esc(testo)}</p>` : ''}
+        <p class="riga"><button class="${pericolo ? 'pericolo' : ''}" data-si>${esc(ok)}</button>
+          <button class="secondario" data-no>${esc(annulla)}</button></p></div>`;
+    const prima = document.activeElement;
+    const chiudi = (valore) => {
+      sfondo.remove();
+      document.removeEventListener('keydown', tasti, true);
+      if (prima && prima.focus) prima.focus();
+      risolvi(valore);
+    };
+    const tasti = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); chiudi(false); }
+    };
+    sfondo.addEventListener('click', (e) => {
+      if (e.target === sfondo || e.target.dataset.no !== undefined) chiudi(false);
+      if (e.target.dataset.si !== undefined) chiudi(true);
+    });
+    document.addEventListener('keydown', tasti, true);
+    document.body.appendChild(sfondo);
+    sfondo.querySelector('[data-si]').focus();
+  });
+}
+
+// --- CARICAMENTO E STATI VUOTI ---------------------------------
+function htmlCaricamento(testo = 'Caricamento…') {
+  return `<div class="caricamento" role="status"><span class="rotella" aria-hidden="true"></span> ${esc(testo)}</div>`;
+}
+// Riquadro "vuoto" con icona grande, titolo e una frase di aiuto
+function htmlVuoto(icona, titolo, testo = '') {
+  return `<div class="vuoto"><div class="vuoto-icona" aria-hidden="true">${icona}</div>
+    <div class="vuoto-titolo">${esc(titolo)}</div>${testo ? `<div class="tenue piccolo">${esc(testo)}</div>` : ''}</div>`;
 }
 
 // --- TEMA CHIARO / SCURO --------------------------------------

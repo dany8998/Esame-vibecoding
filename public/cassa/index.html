@@ -22,7 +22,9 @@
       <span id="ind-rt" class="indicatore">🧮 RT</span>
     </div>
     <div class="azioni">
-      <button id="btn-tema" class="secondario" title="Tema chiaro/scuro">🌓</button>
+      <button id="btn-suono" class="secondario" title="Suoni degli avvisi (S)" aria-pressed="true">🔔</button>
+      <button id="btn-aiuto" class="secondario" title="Scorciatoie da tastiera (?)" aria-label="Scorciatoie da tastiera">⌨️</button>
+      <button id="btn-tema" class="secondario" title="Tema chiaro/scuro (T)">🌓</button>
       <button id="btn-esci" class="secondario nascosto">Esci</button>
     </div>
   </header>
@@ -46,7 +48,7 @@
     <section id="sezione-app" class="nascosto">
       <nav class="schede">
         <button data-scheda="tavoli" class="attiva">🪑 Tavoli</button>
-        <button data-scheda="comande">🧾 Comande</button>
+        <button data-scheda="comande">🧾 Comande <span id="badge-comande" class="badge nascosto" aria-label="comande da avviare"></span></button>
         <button data-scheda="stampanti">🖨️ Stampanti</button>
         <button data-scheda="prodotti">📋 Menù</button>
         <button data-scheda="fiscale">🧮 Documenti fiscali</button>

@@ -99,6 +99,7 @@ CREATE TABLE products (
   gluten_free   INTEGER NOT NULL DEFAULT 0,      -- 1 = senza glutine
   spicy         INTEGER NOT NULL DEFAULT 0,      -- 1 = piccante
   allergens     TEXT NOT NULL DEFAULT '',        -- allergeni separati da virgola, es. 'glutine,soia'
+  image         TEXT NOT NULL DEFAULT '',        -- immagine del piatto, es. 'img/piatti/margherita.svg'
   FOREIGN KEY (department_id) REFERENCES departments(id)
 );
 
