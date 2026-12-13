@@ -203,7 +203,15 @@ async function mostraMenu() {
   const icone = { pizzeria: '🍕', ristorante: '🍝', bar: '🍹' };
   // Pulsanti filtro: tutti / senza glutine / piccanti
   const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', '🌾 ' + t('senza_glutine')], ['piccante', '🌶️ ' + t('piccante')]];
-  let html = `<div class="schede" aria-label="${t('filtra')}">
+  // Informativa sugli allergeni (Reg. UE 1169/2011), apribile sopra il menù
+  let html = `<details class="info-allergeni carta">
+      <summary>⚠️ ${t('allergeni_titolo')}</summary>
+      <p>${t('allergeni_intro')}</p>
+      <ul><li>🌱 ${t('allergeni_vegano')}</li><li>📋 ${t('allergeni_elenco')}</li>
+        <li>🏭 ${t('allergeni_tracce')}</li><li>🌾 ${t('allergeni_glutine')}</li></ul>
+      <p><strong>🙋 ${t('allergeni_chiedi')}</strong></p>
+    </details>
+    <div class="schede" aria-label="${t('filtra')}">
     ${filtri.map(([v, n]) => `<button class="piccolo ${filtroMenu === v ? 'attiva' : ''}" data-filtro="${v}" aria-pressed="${filtroMenu === v}">${n}</button>`).join('')}</div>`;
   let mostrati = 0;
   for (const reparto of menu) {
@@ -224,7 +232,7 @@ async function mostraMenu() {
           ${caratteristiche ? `<div>${caratteristiche}</div>` : ''}
           <div class="descrizione">${esc(p.description)}</div>
           <div class="allergeni">${p.allergens
-            ? `⚠️ ${t('allergeni')}: ${p.allergens.split(',').map((a) => t('all_' + a)).join(', ')}`
+            ? `<span class="tenue">⚠️ ${t('contiene')}:</span> ${p.allergens.split(',').map((a) => `<span class="allergene">${t('all_' + a)}</span>`).join(' ')}`
             : `✓ ${t('nessun_allergene')}`}</div>
           <div class="riga">
             <span class="prezzo">${euro(p.price)}</span>
@@ -280,6 +288,7 @@ function aggiornaCarrello() {
         <span class="spazio"></span><span>${euro(p.price * c.quantity)}</span>
       </div>`;
   });
+  if (carrello.length) html += `<p class="tenue piccolo" style="margin:0.4rem 0 0">⚠️ ${t('nota_allergie')}</p>`;
   document.getElementById('carrello-righe').innerHTML = html;
   document.getElementById('carrello-riepilogo').textContent = carrello.length ? `${t('totale')}: ${euro(totale)}` : t('carrello_vuoto');
   document.getElementById('btn-invia').disabled = carrello.length === 0;

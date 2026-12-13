@@ -53,6 +53,17 @@ if (aggiungiColonna('products', 'image', "TEXT NOT NULL DEFAULT ''")) {
     .split('\n').filter((r) => r.startsWith('UPDATE products SET image'));
   database.exec(righe.join('\n'));
 }
+
+// Aggiornamenti da fare una volta sola: PRAGMA user_version ricorda a che punto è il database
+const versione = database.prepare('PRAGMA user_version').get().user_version;
+if (versione < 1) {
+  // Versione 1: i 20 piatti di pizzeria e ristorante passano dai disegni SVG alle foto JPG
+  const foto = ['marinara', 'margherita', 'orto', 'carbonara', 'bosco', 'parmigiana', 'diavola', 'zucca', 'friarielli', 'focaccia',
+    'bruschetta', 'tagliere', 'tagliatelle', 'spaghettoni', 'risotto', 'lasagna', 'melanzana', 'polpette', 'tiramisu', 'pannacotta'];
+  const aggiorna = database.prepare('UPDATE products SET image = ? WHERE image = ?');
+  for (const nome of foto) aggiorna.run(`img/piatti/${nome}.jpg`, `img/piatti/${nome}.svg`);
+  database.exec('PRAGMA user_version = 1');
+}
 // Indici per le ricerche dello storico (se mancano li crea)
 database.exec(`CREATE INDEX IF NOT EXISTS idx_payments_data   ON payments (created_at);
 CREATE INDEX IF NOT EXISTS idx_payments_conto  ON payments (bill_id);
