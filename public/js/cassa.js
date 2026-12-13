@@ -545,7 +545,7 @@ async function disegnaComande() {
       <option value="">Tutti i tavoli (vista globale)</option>
       ${tavoliAperti.map((t) => `<option value="${t.number}" ${String(t.number) === tavoloComande ? 'selected' : ''}>Tavolo ${t.number}</option>`).join('')}
     </select></div>`;
-  if (!tickets.size) html += htmlVuoto('🎉', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
+  if (!tickets.size) html += htmlVuoto('🧑‍🍳', 'Nessuna comanda in corso', tavoloComande ? 'Prova a scegliere "Tutti i tavoli".' : 'Le nuove comande compaiono qui da sole, con un avviso sonoro.');
   html += '<div class="griglia">';
   for (const t of tickets.values()) {
     const daAvviare = t.righe.some((r) => r.status === 'ricevuto');
@@ -723,10 +723,27 @@ async function disegnaFiscale() {
 // ------------------------------------------------------------
 let dataRiepilogo = '';
 
+// Classifica scelta nella scheda Oggi: '' = tutti i reparti, altrimenti il codice del reparto
+let repartoTop = '';
+const ICONE_REPARTO = { pizzeria: '🍕', ristorante: '🍝', bar: '🍹' };
+
+// Elenco con barre: piatti più venduti (mostraReparto = scrive il reparto accanto al nome)
+function htmlClassifica(piatti, mostraReparto) {
+  if (!piatti.length) return htmlVuoto('📭', 'Nessun ordine in questo giorno');
+  const massimo = Math.max(1, ...piatti.map((p) => p.quantita));
+  return piatti.map((p, i) => `
+    <div class="barra-top">
+      <div class="riga"><strong>${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.nome)}</strong>
+        ${mostraReparto ? `<span class="tenue piccolo">${esc(p.reparto)}</span>` : ''}
+        <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
+      <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
+    </div>`).join('');
+}
+
 async function disegnaRiepilogo() {
   const r = await api('/api/cassa/riepilogo' + (dataRiepilogo ? '?data=' + dataRiepilogo : ''));
   dataRiepilogo = r.data;
-  const massimo = Math.max(1, ...r.top.map((p) => p.quantita));
+  const scelto = r.per_reparto.find((d) => d.code === repartoTop);
   const dataLeggibile = new Date(r.data + 'T12:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   contenuto.innerHTML = `
@@ -743,14 +760,15 @@ async function disegnaRiepilogo() {
       <div class="carta numero-grande"><div class="tenue">👥 Clienti</div><strong>${r.clienti}</strong></div>
     </div>
 
-    <div class="griglia" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr))">
-      <div class="carta"><h3>🏆 I 5 piatti più venduti</h3>
-        ${r.top.length ? r.top.map((p, i) => `
-          <div class="barra-top">
-            <div class="riga"><strong>${i + 1}. ${esc(p.nome)}</strong><span class="tenue piccolo">${esc(p.reparto)}</span>
-              <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
-            <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
-          </div>`).join('') : htmlVuoto('📭', 'Nessun ordine in questo giorno')}
+    <div class="griglia" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr))">
+      <div class="carta"><h3>🏆 I 5 piatti più venduti ${scelto ? `· ${ICONE_REPARTO[scelto.code]} ${esc(scelto.reparto)}` : ''}</h3>
+        <div class="schede" role="group" aria-label="Classifica per reparto">
+          <button class="piccolo ${repartoTop === '' ? 'attiva' : ''}" data-top="" aria-pressed="${repartoTop === ''}">Tutti</button>
+          ${r.per_reparto.map((d) => `<button class="piccolo ${repartoTop === d.code ? 'attiva' : ''}" data-top="${d.code}" aria-pressed="${repartoTop === d.code}">
+            ${ICONE_REPARTO[d.code] || ''} ${esc(d.reparto)}</button>`).join('')}
+        </div>
+        ${scelto ? `<p class="tenue piccolo">${scelto.quantita} pezzi venduti nel reparto · ${euro(scelto.importo)}</p>
+          ${htmlClassifica(scelto.top, false)}` : htmlClassifica(r.top, true)}
       </div>
       <div class="carta"><h3>💳 Incasso per metodo</h3>
         ${r.per_metodo.length ? `<table><thead><tr><th>Metodo</th><th class="num">Pagamenti</th><th class="num">Totale</th></tr></thead><tbody>
@@ -758,8 +776,15 @@ async function disegnaRiepilogo() {
           </tbody><tfoot><tr><th>Totale</th><th></th><th class="num">${euro(r.incasso)}</th></tr></tfoot></table>`
           : htmlVuoto('💤', 'Nessun pagamento in questo giorno')}
       </div>
-    </div>`;
+    </div>
+      <div class="carta"><h3>📊 Vendite per reparto</h3>
+        <table><thead><tr><th>Reparto</th><th class="num">Pezzi</th><th class="num">Importo</th><th>Il più venduto</th></tr></thead><tbody>
+        ${r.per_reparto.map((d) => `<tr><td style="white-space:nowrap">${ICONE_REPARTO[d.code] || ''} ${esc(d.reparto)}</td><td class="num">${d.quantita}</td>
+          <td class="num">${euro(d.importo)}</td><td>${d.top[0] ? esc(d.top[0].nome) : '<span class="tenue">—</span>'}</td></tr>`).join('')}
+        </tbody></table>
+      </div>`;
   document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
+  contenuto.querySelectorAll('[data-top]').forEach((b) => b.onclick = () => { repartoTop = b.dataset.top; disegna(); });
 }
 
 // ------------------------------------------------------------

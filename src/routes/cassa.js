@@ -564,6 +564,37 @@ router.get('/riepilogo', gestisci(async (req, res) => {
       GROUP BY oi.product_name, d.name_it
       ORDER BY quantita DESC, importo DESC LIMIT 5`, [data]);
 
+  // I 5 più venduti DENTRO ogni reparto: ROW_NUMBER() numera i piatti di ogni reparto
+  // dal più venduto, poi teniamo solo i primi 5 di ciascuno
+  const topPerReparto = await db.query(
+    `WITH vendite AS (
+       SELECT oi.department_id, oi.product_name AS nome, SUM(oi.quantity) AS quantita,
+              SUM(oi.quantity * oi.unit_price) AS importo
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE oi.status <> 'annullato' AND date(o.created_at) = ?
+        GROUP BY oi.department_id, oi.product_name),
+     classifica AS (
+       SELECT *, ROW_NUMBER() OVER (PARTITION BY department_id ORDER BY quantita DESC, importo DESC) AS posto
+         FROM vendite)
+     SELECT department_id, nome, quantita, importo, posto FROM classifica WHERE posto <= 5
+      ORDER BY department_id, posto`, [data]);
+  const totaliReparto = await db.query(
+    `SELECT oi.department_id, SUM(oi.quantity) AS quantita, SUM(oi.quantity * oi.unit_price) AS importo
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE oi.status <> 'annullato' AND date(o.created_at) = ?
+      GROUP BY oi.department_id`, [data]);
+  const reparti = await db.query('SELECT id, code, name_it FROM departments ORDER BY id');
+  const perReparto = reparti.map((d) => {
+    const tot = totaliReparto.find((t) => t.department_id === d.id);
+    return {
+      code: d.code,
+      reparto: d.name_it,
+      quantita: tot ? tot.quantita : 0,
+      importo: tot ? inEuro(inCentesimi(tot.importo)) : 0,
+      top: topPerReparto.filter((p) => p.department_id === d.id)
+    };
+  });
+
   res.json({
     data,
     incasso: inEuro(incasso),
@@ -572,7 +603,8 @@ router.get('/riepilogo', gestisci(async (req, res) => {
     clienti,
     scontrino_medio: conti ? inEuro(inCentesimi(totale_conti) / conti) : 0, // media dei conti chiusi
     per_metodo: perMetodo,
-    top
+    top,
+    per_reparto: perReparto
   });
 }));
 
