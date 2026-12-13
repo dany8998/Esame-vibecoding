@@ -54,7 +54,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - I pagamenti elettronici valgono solo dopo l'**esito "approvato"** del terminale.
 - Il conto si chiude **solo con saldo zero**; poi viene emesso il **documento commerciale** dal registratore telematico (simulato).
 - **Riepilogo della giornata** (scheda 📊 Oggi): incasso, conti chiusi, media per conto, tavoli aperti, clienti, incasso per metodo e i 5 piatti più venduti, con la scelta del giorno.
-- **Storico** delle transazioni e **registro delle operazioni** importanti (apertura tavolo, ordini, annulli, pagamenti, chiusure), con **filtri**: le transazioni per data, orario, tavolo, modalità di conto, metodo e importo; il registro per data, orario, tavolo e modalità di conto (unico, alla romana, alla genovese).
+- **Storico** delle transazioni e **registro delle operazioni** importanti (apertura tavolo, ordini, annulli, pagamenti, chiusure), con **filtri** che si applicano da soli appena cambi un campo: le transazioni per periodo (dal/al, oppure i pulsanti Oggi, Ieri, Ultimi 7 giorni), orario, tavolo, modalità di conto, metodo e importo; il registro per periodo, orario, tavolo e modalità di conto (unico, alla romana, alla genovese). Sopra la tabella c'è il numero dei risultati (e per le transazioni l'incasso approvato); i risultati sono divisi in **pagine** da 50 e si possono **esportare in CSV** per aprirli in Excel. Le ricerche usano degli **indici** nel database, così restano veloci anche con tanti dati.
 
 ### Screenshot
 

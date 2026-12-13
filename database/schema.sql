@@ -286,6 +286,13 @@ CREATE TABLE audit_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Indici: rendono veloci le ricerche dello storico (per data e per tavolo)
+CREATE INDEX IF NOT EXISTS idx_payments_data   ON payments (created_at);
+CREATE INDEX IF NOT EXISTS idx_payments_conto  ON payments (bill_id);
+CREATE INDEX IF NOT EXISTS idx_audit_data      ON audit_log (created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_sessione  ON audit_log (session_id);
+CREATE INDEX IF NOT EXISTS idx_sessioni_tavolo ON table_sessions (table_id);
+
 -- ---------------------------------------------------------------------
 -- 8. PREFERENZE DELLE INTERFACCE (tema chiaro/scuro)
 -- Salvate separatamente per la cassa e per ogni cliente.
