@@ -19,7 +19,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 1. [Cosa fa](#1-cosa-fa)
 2. [Tecnologie usate](#2-tecnologie-usate)
 3. [Struttura delle cartelle](#3-struttura-delle-cartelle)
-4. [Installazione passo passo](#4-installazione-passo-passo) (oppure [online con Codespaces](#provalo-online-senza-installare-niente-github-codespaces), senza installare niente)
+4. [Installazione passo passo](#4-installazione-passo-passo) (oppure [online con Codespaces](#provalo-online-senza-installare-niente-github-codespaces) o [su Render](#pubblicarlo-online-per-un-giorno-render), senza installare niente)
 5. [Prova guidata](#5-prova-guidata) (con il [percorso demo di 5 minuti](#percorso-demo-di-5-minuti-per-la-presentazione))
 6. [Cosa è simulato](#6-cosa-è-simulato)
 7. [Database](#7-database)
@@ -211,6 +211,20 @@ Per vedere il progetto basta un account GitHub gratuito: non serve installare No
 > Se il server non parte, nel terminale in basso scrivi `npm start`.
 > Per provare il QR da un telefono, nella scheda **PORTS** fai clic destro sulla porta 3000 e scegli **Port Visibility → Public**.
 > Il Codespace si spegne da solo dopo 30 minuti senza uso; GitHub offre ogni mese alcune ore gratis.
+
+## Pubblicarlo online per un giorno (Render)
+
+Per mandare a qualcuno **un link** da aprire nel browser, il progetto si può pubblicare gratis su [Render](https://render.com). Il file [`render.yaml`](render.yaml) contiene già tutta la configurazione.
+
+1. Su render.com premi **Get Started** e scegli **GitHub** per entrare con il tuo account GitHub.
+2. Nel menu **New** scegli **Blueprint**. Quando GitHub chiede a quali repository dare accesso, scegli **Only select repositories** e solo `Esame-vibecoding`.
+3. Seleziona la repository: Render legge `render.yaml` e chiede **CASSA_PASSWORD**, cioè la password della cassa online (sceglila tu, non usare quella del README). Poi premi **Deploy Blueprint**.
+4. Dopo qualche minuto il servizio è "Live". I link da mandare sono l'indirizzo del servizio (es. `https://linfa-gestionale.onrender.com/`) per i clienti e lo stesso con **`/cassa/`** in fondo per la cassa.
+
+Da sapere:
+- **Scadenza automatica**: la variabile `DEMO_SCADENZA` (in `render.yaml`, ora `2026-12-15`) fa sì che da quel giorno il sito mostri solo la pagina **"Demo terminata"**. Per spostarla basta cambiarla in Render, in **Environment**.
+- **Dati che si azzerano**: sul piano gratuito il server si spegne dopo 15 minuti senza visite e al riavvio il database torna ai dati di prova. La prima apertura dopo una pausa può richiedere circa un minuto.
+- **Per toglierlo del tutto**: in Render apri il servizio, **Settings** → in fondo **Delete Web Service**. Poi si può cancellare anche il Blueprint.
 
 ---
 
