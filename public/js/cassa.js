@@ -769,9 +769,12 @@ const ICONE_REPARTO = { pizzeria: `${icona('pizza')}`, ristorante: `${icona('sou
 function htmlClassifica(piatti, mostraReparto) {
   if (!piatti.length) return htmlVuoto(`${icona('inbox')}`, 'Nessun ordine in questo giorno');
   const massimo = Math.max(1, ...piatti.map((p) => p.quantita));
-  return piatti.map((p, i) => `
+  // Posizione "a pari merito": chi ha venduto gli stessi pezzi ha lo stesso numero
+  // (es. 5, 5, 3 pezzi -> posti 1, 1, 3), quindi anche lo stesso colore.
+  const posto = (p) => 1 + piatti.filter((altro) => altro.quantita > p.quantita).length;
+  return piatti.map((p) => `
     <div class="barra-top">
-      <div class="riga"><strong><span class="posto posto-${i + 1}">${i + 1}</span> ${esc(p.nome)}</strong>
+      <div class="riga"><strong><span class="posto posto-${posto(p)}" ${piatti.some((altro) => altro !== p && altro.quantita === p.quantita) ? 'title="A pari merito"' : ''}>${posto(p)}</span> ${esc(p.nome)}</strong>
         ${mostraReparto ? `<span class="tenue piccolo">${esc(p.reparto)}</span>` : ''}
         <span class="spazio"></span><span>${p.quantita} pz · ${euro(p.importo)}</span></div>
       <div class="barra-sfondo"><div class="barra-piena" style="width:${Math.round((p.quantita / massimo) * 100)}%"></div></div>
