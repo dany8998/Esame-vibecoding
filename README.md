@@ -55,10 +55,17 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - **Scorciatoie da tastiera**: `1`–`7` per le schede (`1` è anche il ritorno alla mappa dei tavoli), `R` apre il tavolo che chiama il cameriere o chiede il conto, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
 - Funziona anche su **tablet**: pulsanti più grandi, soprattutto nelle Comande.
 - **Barra di stato in alto** sempre visibile: tavolo selezionato, pulsante 🗺️ per tornare alla mappa, indicatori di **rete**, **stampanti** e **registratore telematico** (verde = ok, rosso = problema).
-- **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
+- **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.
+- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
 - **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Filtro per reparto e per **tavolo** (o vista globale); per ogni riga si vede il cliente e l'esito della stampa. Ogni riga avanza di stato; quando è "In preparazione" né il cliente né la cassa la possono più toccare.
 - **Dettaglio del tavolo**: per ogni riga prodotto, quantità, cliente, ora di invio, esito di stampa e stato. Le righe "Ricevuto" si possono **modificare** (quantità e nota) o **annullare** anche dalla cassa, con conferma e **motivo obbligatorio** che finisce nel registro attività.
 - **Timer sulle comande**: ogni ticket mostra da quanti minuti aspetta e diventa **rosso dopo 15 minuti** se ci sono ancora righe non pronte.
+- **Perché conviene seguire le comande** (non è obbligatorio: le comande arrivano comunque stampate ai reparti e il conto si chiude lo stesso):
+  1. si vedono subito i **ritardi in rosso** e si può avvisare il reparto o il cliente;
+  2. il cliente vede **a che punto è il suo piatto** nel "Mio riepilogo" e chiede meno spesso al cameriere (e può votarlo quando è consegnato);
+  3. prima di chiudere il tavolo si sa **se è stato consegnato tutto** (sulla mappa c'è il numero delle righe ancora in corso).
+
+  In un ristorante vero gli stati li aggiornerebbero la cucina, la pizzeria e il bar dai loro schermi; qui lo fa la cassa, perché è l'unico utente (super-user) previsto dalle specifiche.
 - **Stampanti** (simulate): coda di stampa, stato online/offline, ristampa.
 - **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, allergeni, senza glutine, piccante (massimo 10 per reparto).
 - **Storico degli stati** di ogni riga (🕘): chi l'ha cambiata e quando (Ricevuto → In preparazione → …).
