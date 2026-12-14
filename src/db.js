@@ -64,6 +64,14 @@ if (versione < 1) {
   for (const nome of foto) aggiorna.run(`img/piatti/${nome}.jpg`, `img/piatti/${nome}.svg`);
   database.exec('PRAGMA user_version = 1');
 }
+if (versione < 2) {
+  // Versione 2: anche le 10 bevande del bar passano dai disegni SVG alle foto JPG
+  const bevande = ['acqua_naturale', 'acqua_frizzante', 'birra_chiara', 'birra_ambrata', 'vino_rosso', 'vino_bianco',
+    'spritz', 'estratto', 'limonata', 'espresso'];
+  const aggiorna = database.prepare('UPDATE products SET image = ? WHERE image = ?');
+  for (const nome of bevande) aggiorna.run(`img/piatti/${nome}.jpg`, `img/piatti/${nome}.svg`);
+  database.exec('PRAGMA user_version = 2');
+}
 // Indici per le ricerche dello storico (se mancano li crea)
 database.exec(`CREATE INDEX IF NOT EXISTS idx_payments_data   ON payments (created_at);
 CREATE INDEX IF NOT EXISTS idx_payments_conto  ON payments (bill_id);

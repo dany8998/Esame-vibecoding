@@ -10,7 +10,7 @@ let tavolo = null;     // tavolo a cui è seduto
 let menu = [];         // reparti con prodotti
 let carrello = [];     // [{ product_id, name, price, quantity, note }]
 let schedaAttiva = 'menu';
-let filtroMenu = 'tutti'; // tutti | senza_glutine | piccante
+let soloPiccanti = false;  // true = mostra solo i piatti piccanti
 let cercaMenu = '';         // testo scritto nella ricerca del menù
 let allergeniEsclusi = [];  // allergeni scelti: i piatti che li contengono vengono nascosti
 let linguaControlli = null; // lingua con cui sono stati disegnati ricerca e filtri
@@ -354,8 +354,8 @@ async function mostraMenu() {
 }
 
 function htmlControlliMenu() {
-  // Pulsanti filtro: tutti / senza glutine / piccanti
-  const filtri = [['tutti', t('filtro_tutti')], ['senza_glutine', `${icona('wheat')} ` + t('senza_glutine')], ['piccante', `${icona('flame-kindling')} ` + t('piccante')]];
+  // Il glutine si esclude con il pulsante "glutine" qui sotto, insieme agli altri allergeni
+  // (prima c'era anche un filtro "Senza glutine" che faceva la stessa cosa)
   // Informativa sugli allergeni (Reg. UE 1169/2011), apribile sopra il menù
   return `<details class="info-allergeni carta">
       <summary>${icona('triangle-alert')} ${t('allergeni_titolo')}</summary>
@@ -366,25 +366,23 @@ function htmlControlliMenu() {
     </details>
     <div class="carta ricerca-menu">
       <input type="search" id="cerca-menu" placeholder="${t('cerca_piatto')}" aria-label="${t('cerca_piatto')}" value="${esc(cercaMenu)}">
-      <div class="schede" aria-label="${t('filtra')}">
-        ${filtri.map(([v, n]) => `<button class="piccolo ${filtroMenu === v ? 'attiva' : ''}" data-filtro="${v}" aria-pressed="${filtroMenu === v}">${n}</button>`).join('')}
-      </div>
       <div class="piccolo tenue">${t('escludi_allergeni')}</div>
       <div class="chips-allergeni">
         ${ALLERGENI.map((a) => `<button class="chip ${allergeniEsclusi.includes(a) ? 'attiva' : ''}" data-escludi="${a}" aria-pressed="${allergeniEsclusi.includes(a)}">${t('all_' + a)}</button>`).join('')}
       </div>
+      <div><button class="chip chip-piccanti ${soloPiccanti ? 'attiva' : ''}" id="solo-piccanti" aria-pressed="${soloPiccanti}">${icona('flame-kindling')} ${t('solo_piccanti')}</button></div>
     </div>`;
 }
 
 function collegaControlliMenu(contenitore) {
   contenitore.querySelector('#cerca-menu').addEventListener('input', (e) => { cercaMenu = e.target.value; disegnaProdotti(); });
-  contenitore.querySelectorAll('[data-filtro]').forEach((btn) => btn.addEventListener('click', () => {
-    filtroMenu = btn.dataset.filtro;
-    contenitore.querySelectorAll('[data-filtro]').forEach((b) => {
-      b.classList.toggle('attiva', b === btn); b.setAttribute('aria-pressed', b === btn);
-    });
+  const piccanti = contenitore.querySelector('#solo-piccanti');
+  piccanti.addEventListener('click', () => {
+    soloPiccanti = !soloPiccanti;
+    piccanti.classList.toggle('attiva', soloPiccanti);
+    piccanti.setAttribute('aria-pressed', soloPiccanti);
     disegnaProdotti();
-  }));
+  });
   contenitore.querySelectorAll('[data-escludi]').forEach((btn) => btn.addEventListener('click', () => {
     const a = btn.dataset.escludi;
     allergeniEsclusi = allergeniEsclusi.includes(a) ? allergeniEsclusi.filter((x) => x !== a) : [...allergeniEsclusi, a];
@@ -401,8 +399,7 @@ function normalizza(testo) {
 
 // Il piatto passa tutti i filtri scelti?
 function piattoVisibile(p) {
-  if (filtroMenu === 'senza_glutine' && !p.gluten_free) return false;
-  if (filtroMenu === 'piccante' && !p.spicy) return false;
+  if (soloPiccanti && !p.spicy) return false;
   const allergeni = p.allergens ? p.allergens.split(',') : [];
   if (allergeni.some((a) => allergeniEsclusi.includes(a))) return false;
   const cerca = normalizza(cercaMenu.trim());
@@ -445,7 +442,7 @@ function disegnaProdotti() {
     }
     html += '</div>';
   }
-  const filtriAttivi = cercaMenu.trim() || filtroMenu !== 'tutti' || allergeniEsclusi.length;
+  const filtriAttivi = cercaMenu.trim() || soloPiccanti || allergeniEsclusi.length;
   if (filtriAttivi) {
     html = `<p class="riga piccolo tenue" style="margin-top:0.8rem">${mostrati} ${t('piatti_trovati')}
       <button class="link" data-togli-filtri>${t('togli_filtri')}</button></p>` + html;
@@ -458,7 +455,7 @@ function disegnaProdotti() {
   });
   const togli = lista.querySelector('[data-togli-filtri]');
   if (togli) togli.addEventListener('click', () => {
-    cercaMenu = ''; filtroMenu = 'tutti'; allergeniEsclusi = [];
+    cercaMenu = ''; soloPiccanti = false; allergeniEsclusi = [];
     linguaControlli = null; // ridisegna anche ricerca e filtri, svuotati
     mostraMenu();
   });

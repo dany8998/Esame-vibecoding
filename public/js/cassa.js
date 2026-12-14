@@ -39,7 +39,7 @@ function impostaIndicatore(id, ok, testo, attenzione = false) {
 async function aggiornaBarraStato() {
   document.getElementById('tavolo-corrente').innerHTML =
     schedaAttiva === 'tavoli' && sessioneAperta && tavoloCorrente ? `${icona('armchair')} Tavolo ${tavoloCorrente}` : '';
-  document.getElementById('btn-mappa').classList.toggle('nascosto', schedaAttiva === 'tavoli' && !sessioneAperta);
+  document.getElementById('btn-mappa').classList.toggle('nascosto', !(schedaAttiva === 'tavoli' && sessioneAperta)); // solo nel dettaglio di un tavolo
   let st;
   try {
     st = await api('/api/cassa/stato');
@@ -224,7 +224,6 @@ async function disegnaDettaglioTavolo() {
   const pagaRighe = d.conto && d.conto.status === 'da_pagare';
 
   let html = `
-    <div class="riga"><button class="secondario" id="btn-indietro">← Mappa tavoli</button></div>
     ${d.richieste.map((q) => `<div class="avviso attesa riga"><strong>${q.kind === 'conto' ? `${icona('credit-card')} Il cliente chiede il conto` : `${icona('hand')} Il cliente chiama il cameriere`}</strong>
       <span class="piccolo">${esc(q.cliente)} · alle ${esc(q.created_at.slice(11, 16))}</span><span class="spazio"></span>
       <button class="piccolo" data-richiesta-fatta="${q.id}">${icona('check')} Fatto</button></div>`).join('')}
@@ -280,7 +279,6 @@ async function disegnaDettaglioTavolo() {
     toast('Richiesta segnata come gestita');
     controllaNovita();
   }));
-  document.getElementById('btn-indietro').onclick = () => vaiAScheda('tavoli');
   document.getElementById('btn-copia-link').onclick = async () => {
     try {
       await navigator.clipboard.writeText(d.link);

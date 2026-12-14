@@ -10,6 +10,8 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 
 Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](docs/specifiche_v3.md) (le versioni precedenti: [`v2`](docs/specifiche_v2.md), [`v1`](docs/specifiche_v1.md)). Il menù è quello ufficiale del PDF *Menù LINFA Ristorante Pizzeria Vegano*.
 
+📘 **Guida per principianti (PDF)**: [`docs/guida-progetto-linfa.pdf`](docs/guida-progetto-linfa.pdf) spiega passo per passo come funzionano il sito clienti e il gestionale, con schemi, screenshot e pezzi di codice commentati.
+
 ---
 
 ## Indice
@@ -36,7 +38,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - Pensato per il **telefono**: pulsanti grandi e facili da toccare, schede che scorrono di lato.
 - Se la cassa non ha ancora abilitato il tavolo compare un **avviso di attesa** chiaro e il pulsante "Aggiungi" è disattivato.
 - **Allergeni** indicati su ogni piatto ("Contiene: glutine, frutta a guscio…"), tradotti in IT/EN, e un riquadro **Informazioni sugli allergeni** sopra il menù: i 14 allergeni UE, cucina 100% vegetale, possibili tracce, avviso per i celiaci e invito a scrivere le allergie nella nota e ad avvisare il personale.
-- Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
+- Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti. Per filtrare: i pulsanti "Nascondi i piatti che contengono" (per esempio **glutine**) e il pulsante **Solo piatti piccanti**.
 - **Mio riepilogo**: le proprie righe con lo stato (icona + scritta: Ricevuto, In preparazione, Pronto, Consegnato). Finché una riga è "Ricevuto" si possono cambiare **quantità e nota** o annullarla; poi è bloccata 🔒.
 - **Pre-conto del tavolo**: tutto il tavolo, **senza i nomi degli altri clienti**. Entrambe le viste sono marcate "Riepilogo non fiscale".
 - **🙋 Chiama il cameriere** e **💳 Chiedi il conto**: un tocco e la cassa riceve subito un avviso con suono. Il pulsante diventa "✓ Richiesta inviata" finché lo staff non la segna come fatta (non si possono mandare doppioni).
@@ -78,9 +80,9 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 |---|---|---|
 | ![](docs/screenshot/01-landing.png) | ![](docs/screenshot/02-menu.png) | ![](docs/screenshot/03-mio-ordine-scuro-en.png) |
 
-| Filtro senza glutine | Mappa dei tavoli | Mappa (tema scuro) |
+| Bar con le foto delle bevande | Mappa dei tavoli | Mappa (tema scuro) |
 |---|---|---|
-| ![](docs/screenshot/11-filtro-senza-glutine.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
+| ![](docs/screenshot/40-bevande.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
 
 | Comande con timer | Riepilogo della giornata | Tavolo con QR |
 |---|---|---|
@@ -390,7 +392,7 @@ Un progetto scolastico deve girare su un normale computer, quindi alcune parti s
 - **Grafica**: le azioni hanno una gerarchia (un solo pulsante pieno verde per l'azione principale, pulsanti "tonali" chiari per le altre, rosso solo per annullare o eliminare). Le schede sono un "controllo segmentato" e i colori di stato (verde ok, ocra attenzione, rosso errore) sono sempre accompagnati da un'icona e da un testo. Sul telefono l'intestazione mostra solo icone (con il nome per i lettori di schermo) e le schede del tavolo stanno tutte sullo schermo.
 - **Icone**: set **[Lucide](https://lucide.dev)** (licenza ISC, uso libero). I disegni SVG sono scritti una volta all'inizio delle pagine HTML (e raccolti anche in `public/img/icone.svg`) e si richiamano con la funzione `icona('nome')` in `public/js/comune.js`. Prendono il colore del testo, quindi funzionano con il tema chiaro e scuro.
 
-- **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Le bevande usano **illustrazioni originali** disegnate per il progetto (SVG). Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
+- **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Anche le foto delle 10 bevande del bar sono **generate con l'intelligenza artificiale (Google Gemini)** e preparate allo stesso modo; ogni foto ha il nome della sua bevanda (es. `vino_rosso.jpg`). I vecchi disegni SVG restano nella cartella ma non sono più usati. Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
 - **Suoni**: sono generati dal browser (Web Audio API), senza file audio. Alcuni browser li fanno partire solo dopo il primo clic sulla pagina (per esempio dopo il login).
 
 - La tabella dei tavoli si chiama `restaurant_tables` invece di `tables`, perché `tables` è una parola riservata in diversi database.
