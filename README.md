@@ -10,6 +10,8 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 
 Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](docs/specifiche_v3.md) (le versioni precedenti: [`v2`](docs/specifiche_v2.md), [`v1`](docs/specifiche_v1.md)). Il menù è quello ufficiale del PDF *Menù LINFA Ristorante Pizzeria Vegano*.
 
+🌐 **Provalo online (solo il 14/12/2026)**: [sito clienti](https://linfa-gestionale.onrender.com/) · [cassa](https://linfa-gestionale.onrender.com/cassa/) (utente `cassa`, la password la comunica Danya). I link restano attivi fino alla mezzanotte del 14/12/2026; dopo compare la pagina "Demo terminata". La prima apertura può richiedere circa un minuto, perché il server gratuito si "risveglia".
+
 📘 **Guida per principianti (PDF)**: [`docs/guida-progetto-linfa.pdf`](docs/guida-progetto-linfa.pdf) spiega passo per passo come funzionano il sito clienti e il gestionale, con schemi, screenshot, il database e le domande che potrebbero fare (con le risposte).
 
 ---
@@ -219,7 +221,7 @@ Per mandare a qualcuno **un link** da aprire nel browser, il progetto si può pu
 1. Su render.com premi **Get Started** e scegli **GitHub** per entrare con il tuo account GitHub.
 2. Nel menu **New** scegli **Blueprint**. Quando GitHub chiede a quali repository dare accesso, scegli **Only select repositories** e solo `Esame-vibecoding`.
 3. Seleziona la repository: Render legge `render.yaml` e chiede **CASSA_PASSWORD**, cioè la password della cassa online (sceglila tu, non usare quella del README). Poi premi **Deploy Blueprint**.
-4. Dopo qualche minuto il servizio è "Live". I link da mandare sono l'indirizzo del servizio (es. `https://linfa-gestionale.onrender.com/`) per i clienti e lo stesso con **`/cassa/`** in fondo per la cassa.
+4. Dopo qualche minuto il servizio è "Live" (quello del progetto è su [linfa-gestionale.onrender.com](https://linfa-gestionale.onrender.com/)). I link da mandare sono l'indirizzo del servizio (es. `https://linfa-gestionale.onrender.com/`) per i clienti e lo stesso con **`/cassa/`** in fondo per la cassa.
 
 Da sapere:
 - **Scadenza automatica**: la variabile `DEMO_SCADENZA` (in `render.yaml`, ora `2026-12-15`) fa sì che da quel giorno il sito mostri solo la pagina **"Demo terminata"**. Per spostarla basta cambiarla in Render, in **Environment**.
