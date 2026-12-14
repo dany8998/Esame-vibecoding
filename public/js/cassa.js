@@ -933,7 +933,15 @@ async function disegnaRiepilogo() {
           <td class="num">${v.numero}</td></tr>`).join('')}</tbody></table>
         <p class="tenue piccolo">I clienti votano da 1 a 5 stelle i piatti già consegnati, dalla scheda "Mio riepilogo".</p>`
         : htmlVuoto(`${icona('star')}`, 'Nessuna valutazione in questo giorno', 'I clienti possono votare i piatti consegnati dalla scheda "Mio riepilogo".')}
+      <button class="piccolo secondario" id="vai-storico-voti">${icona('history')} Storico delle valutazioni</button>
     </div>`;
+  // Porta allo storico delle valutazioni (scheda Storico, in fondo)
+  document.getElementById('vai-storico-voti').onclick = async () => {
+    schedaAttiva = 'storico';
+    document.querySelectorAll('[data-scheda]').forEach((b) => b.classList.toggle('attiva', b.dataset.scheda === 'storico'));
+    await disegna();
+    document.getElementById('carta-valutazioni')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   disegnaAndamento(r.data);
   document.getElementById('data-riepilogo').onchange = (e) => { dataRiepilogo = e.target.value; disegna(); };
   contenuto.querySelectorAll('[data-top]').forEach((b) => b.onclick = () => { repartoTop = b.dataset.top; disegna(); });
@@ -945,6 +953,8 @@ async function disegnaRiepilogo() {
 // Filtri scelti nello storico (restano finché non si ricarica la pagina)
 const filtriTransazioni = {};
 const filtriRegistro = {};
+// Valutazioni: di partenza gli ultimi 30 giorni (le date si calcolano quando si apre la scheda)
+let filtriValutazioni = null;
 const NOMI_METODO = { contanti: 'Contanti', debito: 'Carta di debito', credito: 'Carta di credito', satispay: 'Satispay' };
 
 // Data di oggi meno "giorni", nel formato AAAA-MM-GG (ora locale)
@@ -996,9 +1006,11 @@ function htmlPagine(ris, tipo, filtri) {
 }
 
 async function disegnaStorico() {
-  const [trans, reg] = await Promise.all([
+  if (!filtriValutazioni) filtriValutazioni = { data_da: dataISO(29), data_a: dataISO(0) };
+  const [trans, reg, val] = await Promise.all([
     api('/api/cassa/transazioni?' + new URLSearchParams(filtriTransazioni)),
-    api('/api/cassa/registro?' + new URLSearchParams(filtriRegistro))
+    api('/api/cassa/registro?' + new URLSearchParams(filtriRegistro)),
+    api('/api/cassa/valutazioni?' + new URLSearchParams(filtriValutazioni))
   ]);
   const nT = Object.keys(filtriTransazioni).filter((k) => k !== 'pagina').length;
   const nR = Object.keys(filtriRegistro).filter((k) => k !== 'pagina').length;
@@ -1035,7 +1047,8 @@ async function disegnaStorico() {
         <td>${r.tavolo || '—'}</td><td>${r.mode ? esc(NOMI_MODO[r.mode]) : '—'}</td>
         <td>${esc(r.actor)}</td><td>${esc(r.action.replace(/_/g, ' '))}</td><td>${esc(r.details)}</td></tr>`).join('')}
       </tbody></table>`}
-      ${htmlPagine(reg, 'registro', filtriRegistro)}</div>`;
+      ${htmlPagine(reg, 'registro', filtriRegistro)}</div>
+    ${htmlValutazioni(val)}`;
 
   // Filtro automatico: appena un campo cambia, si rifà la ricerca (dalla pagina 1)
   const collega = (idForm, filtri, tipo) => {
@@ -1058,6 +1071,72 @@ async function disegnaStorico() {
   collega('form-filtri-registro', filtriRegistro, 'registro');
   document.getElementById('azzera-transazioni').onclick = () => { leggiFiltri(document.createElement('form'), filtriTransazioni); disegna(); };
   document.getElementById('azzera-registro').onclick = () => { leggiFiltri(document.createElement('form'), filtriRegistro); disegna(); };
+
+  // Valutazioni: stessi comportamenti (filtro automatico e periodi rapidi)
+  const formV = document.getElementById('form-filtri-valutazioni');
+  formV.onsubmit = (e) => e.preventDefault();
+  formV.onchange = () => { leggiFiltri(formV, filtriValutazioni); disegna(); };
+  formV.querySelectorAll('[data-periodo-voti]').forEach((b) => b.onclick = () => {
+    const [dal, al] = PERIODI_VALUTAZIONI[b.dataset.periodoVoti][1]();
+    formV.elements.data_da.value = dal;
+    formV.elements.data_a.value = al;
+    leggiFiltri(formV, filtriValutazioni);
+    disegna();
+  });
+}
+
+// ---------------- STORICO DELLE VALUTAZIONI ----------------
+// Solo la cassa vede le valutazioni di tutti: il cliente vede solo le sue stelle.
+const PERIODI_VALUTAZIONI = {
+  sette: ['Ultimi 7 giorni', () => [dataISO(6), dataISO(0)]],
+  trenta: ['Ultimi 30 giorni', () => [dataISO(29), dataISO(0)]],
+  tutto: ['Da sempre', () => ['', '']]
+};
+const REPARTI = { 1: 'Pizzeria', 2: 'Ristorante', 3: 'Bar' };
+const SOGLIA_DA_MIGLIORARE = 3.5;
+const virgola = (n) => String(n).replace('.', ',');
+
+// Freccia che confronta la media con quella del periodo precedente
+function htmlConfronto(p) {
+  if (p.media_prima === undefined) return '';
+  if (p.media_prima === null) return '<span class="tenue" title="Nessun voto nel periodo prima">—</span>';
+  const diff = Math.round((p.media - p.media_prima) * 10) / 10;
+  if (diff === 0) return '<span class="tenue">= uguale</span>';
+  return `<span class="confronto ${diff > 0 ? 'su' : 'giu'}" title="Prima: ${virgola(p.media_prima)} (${p.voti_prima} voti)">${diff > 0 ? '▲ +' : '▼ −'}${virgola(Math.abs(diff))}</span>`;
+}
+
+function htmlValutazioni(v) {
+  const f = filtriValutazioni;
+  const daMigliorare = v.piatti.filter((p) => !p.pochi_voti && p.media < SOGLIA_DA_MIGLIORARE);
+  const conPrima = v.precedente !== null;
+  return `<div class="carta" id="carta-valutazioni"><h3>${icona('star')} Valutazioni dei clienti</h3>
+    <p class="tenue piccolo">La media delle stelle che i clienti hanno dato a ogni piatto. I piatti che piacciono meno sono in alto; quelli con pochi voti sono in fondo. Questi dati li vede solo la cassa.</p>
+    <form id="form-filtri-valutazioni" class="filtri">
+      <div class="periodi-rapidi">${Object.entries(PERIODI_VALUTAZIONI).map(([k, [nome, calcola]]) => {
+        const [dal, al] = calcola();
+        const attivo = (f.data_da || '') === dal && (f.data_a || '') === al;
+        return `<button type="button" class="piccolo ${attivo ? '' : 'secondario'}" data-periodo-voti="${k}" aria-pressed="${attivo}">${nome}</button>`;
+      }).join('')}</div>
+      <div><label for="fv-dal">Dal giorno</label><input id="fv-dal" name="data_da" type="date" value="${esc(f.data_da || '')}"></div>
+      <div><label for="fv-al">Al giorno</label><input id="fv-al" name="data_a" type="date" value="${esc(f.data_a || '')}"></div>
+      <div><label for="fv-reparto">Reparto</label><select id="fv-reparto" name="reparto"><option value="">Tutti</option>
+        ${Object.entries(REPARTI).map(([id, nome]) => `<option value="${id}" ${id === f.reparto ? 'selected' : ''}>${nome}</option>`).join('')}</select></div>
+    </form>
+    <p class="totale-risultati"><strong>${v.voti}</strong> ${v.voti === 1 ? 'voto' : 'voti'}${v.voti ? ` · media generale <strong>${virgola(v.media)}</strong> su 5` : ''}
+      ${daMigliorare.length ? ` · <span class="pill-migliorare">${daMigliorare.length} ${daMigliorare.length === 1 ? 'piatto' : 'piatti'} da migliorare</span>` : ''}</p>
+    ${v.piatti.length === 0 ? htmlVuoto(icona('star'), 'Nessuna valutazione in questo periodo', 'Prova un periodo più lungo, per esempio "Da sempre".') : `
+    <table class="tabella-valutazioni"><thead><tr><th>Piatto</th><th>Reparto</th><th>Media</th><th class="num">Voti</th><th class="num">Voti da 1-2 ★</th>
+      ${conPrima ? `<th title="Dal ${dataItaliana(v.precedente.dal)} al ${dataItaliana(v.precedente.al)}">Rispetto al periodo prima</th>` : ''}<th>Ultimo voto</th></tr></thead><tbody>
+    ${v.piatti.map((p) => `<tr class="${!p.pochi_voti && p.media < SOGLIA_DA_MIGLIORARE ? 'riga-migliorare' : ''}">
+      <td>${esc(p.nome)}${!p.pochi_voti && p.media < SOGLIA_DA_MIGLIORARE ? ' <span class="pill-migliorare">da migliorare</span>' : ''}</td>
+      <td>${esc(p.reparto)}</td>
+      <td>${htmlStelle(p.media)} <strong>${virgola(p.media)}</strong>${p.pochi_voti ? ' <span class="tenue piccolo pochi-voti" title="Con meno di ' + v.voti_minimi + ' voti la media dice poco">pochi voti</span>' : ''}</td>
+      <td class="num">${p.voti}</td><td class="num">${p.voti_bassi}</td>
+      ${conPrima ? `<td>${htmlConfronto(p)}</td>` : ''}
+      <td>${esc(dataItaliana(p.ultimo_voto))}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="tenue piccolo">"Da migliorare" = media sotto ${virgola(SOGLIA_DA_MIGLIORARE)} con almeno ${v.voti_minimi} voti.${conPrima ? ` Il confronto è con i giorni subito prima (dal ${dataItaliana(v.precedente.dal)} al ${dataItaliana(v.precedente.al)}); "—" vuol dire che allora il piatto non aveva voti.` : ''}</p>`}
+  </div>`;
 }
 
 // "2026-12-12 21:30:00" -> "12/12/2026"

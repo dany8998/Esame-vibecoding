@@ -487,3 +487,12 @@ button .i-circle-check, button .i-ban, .pill-stato .icona, .stato .icona, .vuoto
 /* "Solo piatti piccanti": quando è attivo diventa verde (non rosso: non esclude, filtra) */
 .chip.chip-piccanti { display: inline-flex; align-items: center; gap: 0.3rem; }
 .chip.chip-piccanti.attiva { background: var(--primario); border-color: var(--primario); color: var(--primario-testo); text-decoration: none; }
+
+/* Storico delle valutazioni (cassa) */
+.pill-migliorare { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 999px;
+  background: var(--errore-tenue); color: var(--errore); white-space: nowrap; }
+.tabella-valutazioni tr.riga-migliorare td { background: color-mix(in srgb, var(--errore-tenue) 45%, transparent); }
+.confronto { font-weight: 700; white-space: nowrap; }
+.confronto.su { color: var(--ok); }
+.confronto.giu { color: var(--errore); }
+.tabella-valutazioni .pochi-voti, .tabella-valutazioni .stelle-media { white-space: nowrap; }
