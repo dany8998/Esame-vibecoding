@@ -1,0 +1,26 @@
+# Configurazione per pubblicare LINFA su Render (piano gratuito).
+# Render legge questo file quando crei un "Blueprint" dalla repository.
+# Attenzione: sul piano gratuito i dati si azzerano a ogni riavvio
+# (il database SQLite è un file e viene ricreato con i dati di prova).
+services:
+  - type: web
+    name: linfa-gestionale
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    # Crea il database con 30 giorni di dati di prova, poi avvia il server
+    startCommand: npm run demo && npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Password della cassa online: Render la chiede durante la creazione
+      - key: CASSA_PASSWORD
+        sync: false
+      # Chiave segreta dei cookie di accesso, generata da Render
+      - key: SESSION_SECRET
+        generateValue: true
+      # Dal 15/12/2026 (mezzanotte, ora italiana) il sito mostra "Demo terminata"
+      - key: DEMO_SCADENZA
+        value: "2026-12-15"

@@ -12,11 +12,15 @@ const express = require('express');
 const session = require('express-session');
 require('./src/db'); // apre il database SQLite (e lo crea al primo avvio)
 const { avviaPrintAgent } = require('./src/servizi/stampa');
+const { applicaPasswordCassa, controlloScadenza } = require('./src/servizi/online');
 
 const app = express();
 // Dietro un proxy (es. GitHub Codespaces) i link del QR usano l'indirizzo https giusto
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
+
+// Versione online di prova: dopo DEMO_SCADENZA il sito mostra solo "Demo terminata"
+app.use(controlloScadenza());
 
 // Il browser ci manda i dati in formato JSON
 app.use(express.json());
@@ -56,3 +60,4 @@ app.listen(PORT, () => {
   console.log('Per fermarlo premi Ctrl + C');
 });
 avviaPrintAgent();
+applicaPasswordCassa().catch((e) => console.error('Password cassa non aggiornata:', e.message));
