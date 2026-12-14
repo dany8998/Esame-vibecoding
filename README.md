@@ -10,7 +10,7 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 
 Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](docs/specifiche_v3.md) (le versioni precedenti: [`v2`](docs/specifiche_v2.md), [`v1`](docs/specifiche_v1.md)). Il menù è quello ufficiale del PDF *Menù LINFA Ristorante Pizzeria Vegano*.
 
-📘 **Guida per principianti (PDF)**: [`docs/guida-progetto-linfa.pdf`](docs/guida-progetto-linfa.pdf) spiega passo per passo come funzionano il sito clienti e il gestionale, con schemi, screenshot e pezzi di codice commentati.
+📘 **Guida per principianti (PDF)**: [`docs/guida-progetto-linfa.pdf`](docs/guida-progetto-linfa.pdf) spiega passo per passo come funzionano il sito clienti e il gestionale, con schemi, screenshot, il database e le domande che potrebbero fare (con le risposte).
 
 ---
 
