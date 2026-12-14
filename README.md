@@ -10,6 +10,8 @@ Web app gestionale per un ristorante-pizzeria vegano con ordinazioni dal tavolo 
 
 Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](docs/specifiche_v3.md) (le versioni precedenti: [`v2`](docs/specifiche_v2.md), [`v1`](docs/specifiche_v1.md)). Il menù è quello ufficiale del PDF *Menù LINFA Ristorante Pizzeria Vegano*.
 
+📘 **Guida per principianti (PDF)**: [`docs/guida-progetto-linfa.pdf`](docs/guida-progetto-linfa.pdf) spiega passo per passo come funzionano il sito clienti e il gestionale, con schemi, screenshot, il database e le domande che potrebbero fare (con le risposte).
+
 ---
 
 ## Indice
@@ -17,7 +19,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 1. [Cosa fa](#1-cosa-fa)
 2. [Tecnologie usate](#2-tecnologie-usate)
 3. [Struttura delle cartelle](#3-struttura-delle-cartelle)
-4. [Installazione passo passo](#4-installazione-passo-passo)
+4. [Installazione passo passo](#4-installazione-passo-passo) (oppure [online con Codespaces](#provalo-online-senza-installare-niente-github-codespaces), senza installare niente)
 5. [Prova guidata](#5-prova-guidata) (con il [percorso demo di 5 minuti](#percorso-demo-di-5-minuti-per-la-presentazione))
 6. [Cosa è simulato](#6-cosa-è-simulato)
 7. [Database](#7-database)
@@ -36,7 +38,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - Pensato per il **telefono**: pulsanti grandi e facili da toccare, schede che scorrono di lato.
 - Se la cassa non ha ancora abilitato il tavolo compare un **avviso di attesa** chiaro e il pulsante "Aggiungi" è disattivato.
 - **Allergeni** indicati su ogni piatto ("Contiene: glutine, frutta a guscio…"), tradotti in IT/EN, e un riquadro **Informazioni sugli allergeni** sopra il menù: i 14 allergeni UE, cucina 100% vegetale, possibili tracce, avviso per i celiaci e invito a scrivere le allergie nella nota e ad avvisare il personale.
-- Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti, con i pulsanti per filtrare il menù.
+- Icone 🌾 **Senza glutine** e 🌶️ **Piccante** sui piatti. Per filtrare: i pulsanti "Nascondi i piatti che contengono" (per esempio **glutine**) e il pulsante **Solo piatti piccanti**.
 - **Mio riepilogo**: le proprie righe con lo stato (icona + scritta: Ricevuto, In preparazione, Pronto, Consegnato). Finché una riga è "Ricevuto" si possono cambiare **quantità e nota** o annullarla; poi è bloccata 🔒.
 - **Pre-conto del tavolo**: tutto il tavolo, **senza i nomi degli altri clienti**. Entrambe le viste sono marcate "Riepilogo non fiscale".
 - **🙋 Chiama il cameriere** e **💳 Chiedi il conto**: un tocco e la cassa riceve subito un avviso con suono. Il pulsante diventa "✓ Richiesta inviata" finché lo staff non la segna come fatta (non si possono mandare doppioni).
@@ -50,13 +52,20 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 ### Gestionale / cassa
 - **Avvisi**: quando arriva una nuova comanda o un piatto diventa "Pronto" compare una notifica e si sente un suono (🔔 in alto per silenziarlo). Sulla scheda Comande un numero rosso dice quante comande aspettano di essere avviate.
 - **Notifiche a comparsa** per ogni azione riuscita o fallita, e una **finestra di conferma** prima delle azioni importanti (aprire o chiudere un tavolo, annullare un conto, eliminare un prodotto). Sul sito clienti anche prima di annullare una riga o svuotare il carrello.
-- **Scorciatoie da tastiera**: `1`–`7` per le schede, `M` mappa tavoli, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
+- **Scorciatoie da tastiera**: `1`–`7` per le schede (`1` è anche il ritorno alla mappa dei tavoli), `R` apre il tavolo che chiama il cameriere o chiede il conto, `S` suoni, `T` tema, `?` aiuto, `Esc` chiude le finestre (pulsante ⌨️ in alto).
 - Funziona anche su **tablet**: pulsanti più grandi, soprattutto nelle Comande.
 - **Barra di stato in alto** sempre visibile: tavolo selezionato, pulsante 🗺️ per tornare alla mappa, indicatori di **rete**, **stampanti** e **registratore telematico** (verde = ok, rosso = problema).
-- **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
+- **Avviso di errore stampa**: se un ticket non viene stampato (stampante spenta per 3 tentativi) compare un avviso con **🔁 Ristampa** e **🔎 Verifica coda**.
+- **Mappa dei 10 tavoli a colori**: libero (bianco, bordo tratteggiato), occupato (verde), in pagamento (arancio), con icona e scritta oltre al colore. Apertura, codice/QR, pulsante "Copia link", abilitazione o blocco delle ordinazioni.
 - **Comande** per reparto: ogni ordine viene diviso in automatico in un ticket per reparto. Filtro per reparto e per **tavolo** (o vista globale); per ogni riga si vede il cliente e l'esito della stampa. Ogni riga avanza di stato; quando è "In preparazione" né il cliente né la cassa la possono più toccare.
 - **Dettaglio del tavolo**: per ogni riga prodotto, quantità, cliente, ora di invio, esito di stampa e stato. Le righe "Ricevuto" si possono **modificare** (quantità e nota) o **annullare** anche dalla cassa, con conferma e **motivo obbligatorio** che finisce nel registro attività.
 - **Timer sulle comande**: ogni ticket mostra da quanti minuti aspetta e diventa **rosso dopo 15 minuti** se ci sono ancora righe non pronte.
+- **Perché conviene seguire le comande** (non è obbligatorio: le comande arrivano comunque stampate ai reparti e il conto si chiude lo stesso):
+  1. si vedono subito i **ritardi in rosso** e si può avvisare il reparto o il cliente;
+  2. il cliente vede **a che punto è il suo piatto** nel "Mio riepilogo" e chiede meno spesso al cameriere (e può votarlo quando è consegnato);
+  3. prima di chiudere il tavolo si sa **se è stato consegnato tutto** (sulla mappa c'è il numero delle righe ancora in corso).
+
+  In un ristorante vero gli stati li aggiornerebbero la cucina, la pizzeria e il bar dai loro schermi; qui lo fa la cassa, perché è l'unico utente (super-user) previsto dalle specifiche.
 - **Stampanti** (simulate): coda di stampa, stato online/offline, ristampa.
 - **Menù**: prodotti con nome e descrizione in IT/EN, prezzo, disponibilità, allergeni, senza glutine, piccante (massimo 10 per reparto).
 - **Storico degli stati** di ogni riga (🕘): chi l'ha cambiata e quando (Ricevuto → In preparazione → …).
@@ -78,9 +87,9 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 |---|---|---|
 | ![](docs/screenshot/01-landing.png) | ![](docs/screenshot/02-menu.png) | ![](docs/screenshot/03-mio-ordine-scuro-en.png) |
 
-| Filtro senza glutine | Mappa dei tavoli | Mappa (tema scuro) |
+| Bar con le foto delle bevande | Mappa dei tavoli | Mappa (tema scuro) |
 |---|---|---|
-| ![](docs/screenshot/11-filtro-senza-glutine.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
+| ![](docs/screenshot/40-bevande.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
 
 | Comande con timer | Riepilogo della giornata | Tavolo con QR |
 |---|---|---|
@@ -187,6 +196,21 @@ esame-vibecoding/
     ├── specifiche_v1.md      ← prima versione delle specifiche
     └── screenshot/           ← immagini per questo README
 ```
+
+---
+
+## Provalo online senza installare niente (GitHub Codespaces)
+
+Per vedere il progetto basta un account GitHub gratuito: non serve installare Node.js.
+
+1. In questa pagina premi il pulsante verde **Code**, poi la scheda **Codespaces**, poi **Create codespace on main**.
+2. Aspetta 2-3 minuti: si apre un editor nel browser che scarica le librerie, crea 30 giorni di dati di prova e avvia il server da solo.
+3. Quando compare l'avviso della **porta 3000**, premi **Open in Browser**. Se l'avviso non compare, apri la scheda **PORTS** (in basso), poi sulla riga 3000 premi l'icona del globo.
+4. Si apre il sito dei clienti. Per la cassa aggiungi **`/cassa/`** in fondo all'indirizzo (utente `cassa`, password `linfa2026`).
+
+> Se il server non parte, nel terminale in basso scrivi `npm start`.
+> Per provare il QR da un telefono, nella scheda **PORTS** fai clic destro sulla porta 3000 e scegli **Port Visibility → Public**.
+> Il Codespace si spegne da solo dopo 30 minuti senza uso; GitHub offre ogni mese alcune ore gratis.
 
 ---
 
@@ -390,7 +414,7 @@ Un progetto scolastico deve girare su un normale computer, quindi alcune parti s
 - **Grafica**: le azioni hanno una gerarchia (un solo pulsante pieno verde per l'azione principale, pulsanti "tonali" chiari per le altre, rosso solo per annullare o eliminare). Le schede sono un "controllo segmentato" e i colori di stato (verde ok, ocra attenzione, rosso errore) sono sempre accompagnati da un'icona e da un testo. Sul telefono l'intestazione mostra solo icone (con il nome per i lettori di schermo) e le schede del tavolo stanno tutte sullo schermo.
 - **Icone**: set **[Lucide](https://lucide.dev)** (licenza ISC, uso libero). I disegni SVG sono scritti una volta all'inizio delle pagine HTML (e raccolti anche in `public/img/icone.svg`) e si richiamano con la funzione `icona('nome')` in `public/js/comune.js`. Prendono il colore del testo, quindi funzionano con il tema chiaro e scuro.
 
-- **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Le bevande usano **illustrazioni originali** disegnate per il progetto (SVG). Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
+- **Immagini dei piatti** (`public/img/piatti/`): le foto dei 20 piatti di pizzeria e ristorante sono **immagini generate con l'intelligenza artificiale (Google Gemini)**: non sono foto reali dei piatti del locale. Sono state ritagliate e compresse per il web (800×520, JPG). Anche le foto delle 10 bevande del bar sono **generate con l'intelligenza artificiale (Google Gemini)** e preparate allo stesso modo; ogni foto ha il nome della sua bevanda (es. `vino_rosso.jpg`). I vecchi disegni SVG restano nella cartella ma non sono più usati. Per cambiare un'immagine basta copiare il file in quella cartella e sceglierlo dalla cassa: **Menù → Modifica → Immagine del piatto**.
 - **Suoni**: sono generati dal browser (Web Audio API), senza file audio. Alcuni browser li fanno partire solo dopo il primo clic sulla pagina (per esempio dopo il login).
 
 - La tabella dei tavoli si chiama `restaurant_tables` invece di `tables`, perché `tables` è una parola riservata in diversi database.

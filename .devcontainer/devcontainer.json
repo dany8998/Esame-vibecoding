@@ -1,0 +1,21 @@
+{
+  // Configurazione per GitHub Codespaces: apre il progetto nel browser,
+  // senza installare niente sul computer (Node.js 22 è già dentro).
+  "name": "LINFA - gestionale",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+
+  // Al primo avvio: scarica le librerie e crea 30 giorni di dati di prova
+  "postCreateCommand": "npm install && npm run demo",
+
+  // Ogni volta che si apre il Codespace: avvia il server
+  "postAttachCommand": "npm start",
+
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "LINFA", "onAutoForward": "openBrowser" }
+  },
+
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}

@@ -14,6 +14,8 @@ require('./src/db'); // apre il database SQLite (e lo crea al primo avvio)
 const { avviaPrintAgent } = require('./src/servizi/stampa');
 
 const app = express();
+// Dietro un proxy (es. GitHub Codespaces) i link del QR usano l'indirizzo https giusto
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
 // Il browser ci manda i dati in formato JSON

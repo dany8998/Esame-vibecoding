@@ -484,3 +484,6 @@ button .i-circle-check, button .i-ban, .pill-stato .icona, .stato .icona, .vuoto
 }
 @media (max-width: 900px), (pointer: coarse) { .ricerca-menu .schede { flex-wrap: wrap; overflow: visible; } }
 [data-tema="scuro"] .schede button.attiva { background: var(--tonale-forte); }
+/* "Solo piatti piccanti": quando è attivo diventa verde (non rosso: non esclude, filtra) */
+.chip.chip-piccanti { display: inline-flex; align-items: center; gap: 0.3rem; }
+.chip.chip-piccanti.attiva { background: var(--primario); border-color: var(--primario); color: var(--primario-testo); text-decoration: none; }
