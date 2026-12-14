@@ -19,7 +19,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 1. [Cosa fa](#1-cosa-fa)
 2. [Tecnologie usate](#2-tecnologie-usate)
 3. [Struttura delle cartelle](#3-struttura-delle-cartelle)
-4. [Installazione passo passo](#4-installazione-passo-passo)
+4. [Installazione passo passo](#4-installazione-passo-passo) (oppure [online con Codespaces](#provalo-online-senza-installare-niente-github-codespaces), senza installare niente)
 5. [Prova guidata](#5-prova-guidata) (con il [percorso demo di 5 minuti](#percorso-demo-di-5-minuti-per-la-presentazione))
 6. [Cosa è simulato](#6-cosa-è-simulato)
 7. [Database](#7-database)
@@ -189,6 +189,21 @@ esame-vibecoding/
     ├── specifiche_v1.md      ← prima versione delle specifiche
     └── screenshot/           ← immagini per questo README
 ```
+
+---
+
+## Provalo online senza installare niente (GitHub Codespaces)
+
+Per vedere il progetto basta un account GitHub gratuito: non serve installare Node.js.
+
+1. In questa pagina premi il pulsante verde **Code**, poi la scheda **Codespaces**, poi **Create codespace on main**.
+2. Aspetta 2-3 minuti: si apre un editor nel browser che scarica le librerie, crea 30 giorni di dati di prova e avvia il server da solo.
+3. Quando compare l'avviso della **porta 3000**, premi **Open in Browser**. Se l'avviso non compare, apri la scheda **PORTS** (in basso), poi sulla riga 3000 premi l'icona del globo.
+4. Si apre il sito dei clienti. Per la cassa aggiungi **`/cassa/`** in fondo all'indirizzo (utente `cassa`, password `linfa2026`).
+
+> Se il server non parte, nel terminale in basso scrivi `npm start`.
+> Per provare il QR da un telefono, nella scheda **PORTS** fai clic destro sulla porta 3000 e scegli **Port Visibility → Public**.
+> Il Codespace si spegne da solo dopo 30 minuti senza uso; GitHub offre ogni mese alcune ore gratis.
 
 ---
 
