@@ -7,6 +7,24 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const QRCode = require('qrcode');
+const os = require('os');
+
+// Indirizzo da mettere nel QR del tavolo.
+// Online (es. Render) è quello da cui è aperta la cassa: https://nome.onrender.com
+// In locale invece "localhost" vuol dire "questo computer": sul telefono non
+// funzionerebbe. Allora usiamo l'indirizzo del computer nella rete Wi-Fi
+// (es. http://192.168.1.20:3000), che il telefono collegato alla stessa rete può aprire.
+function indirizzoPerTelefono(req) {
+  const host = req.get('host') || '';
+  const [nome, porta] = host.split(':');
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(nome)) return `${req.protocol}://${host}`;
+  // Tra gli indirizzi del computer preferiamo quelli tipici del Wi-Fi di casa (192.168.x.x)
+  const indirizzi = Object.values(os.networkInterfaces()).flat()
+    .filter((s) => s && s.family === 'IPv4' && !s.internal).map((s) => s.address);
+  const migliore = indirizzi.find((a) => a.startsWith('192.168.')) || indirizzi.find((a) => a.startsWith('10.')) || indirizzi[0];
+  if (migliore) return `${req.protocol}://${migliore}${porta ? ':' + porta : ''}`;
+  return `${req.protocol}://${host}`; // nessuna rete trovata: resta localhost
+}
 const db = require('../db');
 const { ErroreApp, gestisci, registra, registraStato, ALLERGENI, generaCodiceTavolo, inCentesimi, inEuro } = require('../utils');
 const { richiediCassa } = require('../auth');
@@ -125,7 +143,7 @@ router.get('/sessioni/:id', gestisci(async (req, res) => {
   const statoConto = b ? await conto.statoConto(null, b.id) : null;
 
   // Link e QR code che il cliente inquadra per sedersi al tavolo
-  const link = `${req.protocol}://${req.get('host')}/?t=${s.code}`;
+  const link = `${indirizzoPerTelefono(req)}/?t=${s.code}`;
   const qr = await QRCode.toDataURL(link, { margin: 1, width: 220 });
 
   // Richieste ancora aperte (cameriere / conto) fatte dai clienti di questo tavolo
@@ -788,6 +806,70 @@ router.get('/transazioni', gestisci(async (req, res) => {
   const [{ incasso }] = await db.query(
     `SELECT COALESCE(SUM(CASE WHEN p.status = 'approvato' THEN p.amount END), 0) AS incasso ${sqlBase}`, parametri);
   res.json({ ...ris, incasso: inEuro(inCentesimi(incasso)) });
+}));
+
+// ---------------- STORICO DELLE VALUTAZIONI (solo cassa) ----------------
+// Media delle stelle di ogni piatto in un periodo, con il numero di voti e il
+// confronto con il periodo precedente della stessa lunghezza.
+//   data_da=2026-11-15  data_a=2026-12-14  (facoltativi: senza date = tutto)
+//   reparto=1          (facoltativo)
+// I piatti con la media più bassa vengono per primi: sono quelli da migliorare.
+// Quelli con pochissimi voti finiscono in fondo, perché la loro media dice poco.
+const VOTI_MINIMI = 3; // sotto questo numero di voti la media è poco affidabile
+
+router.get('/valutazioni', gestisci(async (req, res) => {
+  const dal = DATA.test(req.query.data_da || '') ? req.query.data_da : null;
+  const al = DATA.test(req.query.data_a || '') ? req.query.data_a : null;
+  const reparto = parseInt(req.query.reparto, 10) || null;
+
+  // Media per piatto tra due date (comprese); il voto conta nel giorno in cui è stato dato
+  const medie = async (da, a) => {
+    const condizioni = [];
+    const parametri = [];
+    if (da) { condizioni.push('v.created_at >= ?'); parametri.push(da + ' 00:00:00'); }
+    if (a) { condizioni.push('v.created_at <= ?'); parametri.push(a + ' 23:59:59'); }
+    if (reparto) { condizioni.push('oi.department_id = ?'); parametri.push(reparto); }
+    return db.query(
+      `SELECT oi.product_name AS nome, d.name_it AS reparto, oi.department_id AS reparto_id,
+              ROUND(AVG(v.stars), 1) AS media, COUNT(*) AS voti,
+              SUM(CASE WHEN v.stars <= 2 THEN 1 ELSE 0 END) AS voti_bassi,
+              MAX(v.created_at) AS ultimo_voto
+         FROM ratings v
+         JOIN order_items oi ON oi.id = v.order_item_id
+         JOIN departments d ON d.id = oi.department_id
+        ${condizioni.length ? 'WHERE ' + condizioni.join(' AND ') : ''}
+        GROUP BY oi.product_name, oi.department_id
+        ORDER BY (COUNT(*) < ${VOTI_MINIMI}), media ASC, voti DESC, nome`, parametri); // prima i piatti con abbastanza voti
+  };
+  const piatti = await medie(dal, al);
+
+  // Periodo precedente: stessi giorni, subito prima (solo se ci sono entrambe le date)
+  let precedente = null;
+  if (dal && al && dal <= al) {
+    const giorno = 24 * 60 * 60 * 1000;
+    const inizio = new Date(dal + 'T12:00:00Z');
+    const fine = new Date(al + 'T12:00:00Z');
+    const lunghezza = Math.round((fine - inizio) / giorno) + 1;
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const prDal = iso(new Date(inizio.getTime() - lunghezza * giorno));
+    const prAl = iso(new Date(inizio.getTime() - giorno));
+    const prima = new Map((await medie(prDal, prAl)).map((p) => [`${p.nome}|${p.reparto_id}`, p]));
+    for (const p of piatti) {
+      const vecchio = prima.get(`${p.nome}|${p.reparto_id}`);
+      p.media_prima = vecchio ? vecchio.media : null;
+      p.voti_prima = vecchio ? vecchio.voti : 0;
+    }
+    precedente = { dal: prDal, al: prAl };
+  }
+  for (const p of piatti) p.pochi_voti = p.voti < VOTI_MINIMI;
+
+  const [tot] = await db.query(
+    `SELECT COUNT(*) AS voti, ROUND(AVG(v.stars), 2) AS media
+       FROM ratings v JOIN order_items oi ON oi.id = v.order_item_id
+      WHERE (? IS NULL OR v.created_at >= ?) AND (? IS NULL OR v.created_at <= ?) AND (? IS NULL OR oi.department_id = ?)`,
+    [dal, dal && dal + ' 00:00:00', al, al && al + ' 23:59:59', reparto, reparto]);
+
+  res.json({ dal, al, reparto, precedente, voti_minimi: VOTI_MINIMI, voti: tot.voti, media: tot.media, piatti });
 }));
 
 // Registro operazioni: il tavolo e la modalità di conto si trovano dalla sessione collegata

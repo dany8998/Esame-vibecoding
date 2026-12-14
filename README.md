@@ -80,6 +80,7 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 - **Prodotto esaurito con un clic**: nelle Comande, accanto a ogni riga, il pulsante **🚫 Esaurito**; sopra le comande c'è l'elenco degli esauriti con **↩ Rimetti disponibile**. Lo stesso si può fare dalla scheda Menù.
 - **📈 Andamento degli incassi** (in Oggi): grafico a barre dell'incasso di ogni giorno negli **ultimi 7 o 30 giorni**, con il **confronto con il periodo precedente** (incasso, media al giorno, conti chiusi e variazione in %). Passando il mouse su una barra si vedono importo e numero di conti; c'è anche la versione a tabella.
 - **⭐ Valutazioni dei clienti** (in Oggi): media delle stelle e numero di voti per ogni piatto del giorno.
+- **⭐ Storico delle valutazioni** (scheda Storico, oppure pulsante in Oggi): per ogni piatto la **media delle stelle nel periodo scelto**, il numero di voti, quanti voti da 1-2 stelle e il **confronto con il periodo precedente** (▲/▼). Periodi rapidi (7 giorni, 30 giorni, da sempre), date libere e filtro per reparto. I piatti che piacciono meno sono in alto e quelli con media sotto 3,5 (con almeno 3 voti) sono segnati **"da migliorare"**. Lo vede **solo la cassa**: il cliente vede soltanto le stelle che ha dato lui.
 - **Riepilogo della giornata** (scheda 📊 Oggi): incasso, conti chiusi, media per conto, tavoli aperti, clienti, incasso per metodo, i 5 piatti più venduti in totale **e dentro ogni reparto** (Pizzeria, Ristorante, Bar) e una tabella delle vendite per reparto, con la scelta del giorno.
 - **Storico** delle transazioni e **registro delle operazioni** importanti (apertura tavolo, ordini, annulli, pagamenti, chiusure), con **filtri** che si applicano da soli appena cambi un campo: le transazioni per periodo (dal/al, oppure i pulsanti Oggi, Ieri, Ultimi 7 giorni), orario, tavolo, modalità di conto, metodo e importo; il registro per periodo, orario, tavolo e modalità di conto (unico, alla romana, alla genovese). Sopra la tabella c'è il numero dei risultati (e per le transazioni l'incasso approvato); i risultati sono divisi in **pagine** da 50 e si possono **esportare in CSV** per aprirli in Excel. Le ricerche usano degli **indici** nel database, così restano veloci anche con tanti dati.
 
@@ -92,6 +93,10 @@ Progetto scolastico. Le specifiche aggiornate sono in [`docs/specifiche_v3.md`](
 | Bar con le foto delle bevande | Mappa dei tavoli | Mappa (tema scuro) |
 |---|---|---|
 | ![](docs/screenshot/40-bevande.png) | ![](docs/screenshot/08-mappa-tavoli.png) | ![](docs/screenshot/12-mappa-tema-scuro.png) |
+
+| Storico delle valutazioni (solo cassa) |
+|---|
+| ![](docs/screenshot/41-storico-valutazioni.png) |
 
 | Comande con timer | Riepilogo della giornata | Tavolo con QR |
 |---|---|---|
@@ -352,9 +357,13 @@ Per fare la parte del cliente e della cassa insieme usa **due browser diversi** 
 
 ### Usarlo dal telefono (stessa rete Wi-Fi)
 
-1. Trova l'indirizzo IP del computer: nel Prompt dei comandi scrivi `ipconfig` e cerca *Indirizzo IPv4* (es. `192.168.1.10`).
-2. Apri la cassa usando quell'indirizzo: `http://192.168.1.10:3000/cassa/`. Così anche il QR conterrà l'indirizzo giusto.
-3. Inquadra il QR con il telefono. Se non si apre, può darsi che il firewall di Windows blocchi Node.js: consenti l'accesso quando te lo chiede.
+Il telefono non può aprire `localhost`, perché per il telefono "localhost" è il telefono stesso. Per questo, se la cassa è aperta su `localhost`, il QR del tavolo usa da solo **l'indirizzo del computer nella rete Wi-Fi** (es. `http://192.168.1.10:3000/?t=…`).
+
+1. Collega il telefono **alla stessa rete Wi-Fi** del computer.
+2. Inquadra il QR del tavolo: si apre il sito clienti.
+3. Se non si apre, può darsi che il firewall di Windows blocchi Node.js: consenti l'accesso alle "reti private" quando te lo chiede. Se il computer ha più reti (VPN, macchine virtuali), trova l'indirizzo giusto con `ipconfig` (*Indirizzo IPv4*) e apri la cassa con quello: `http://192.168.1.10:3000/cassa/`.
+
+Online (Render o Codespaces con la porta pubblica) il QR contiene già l'indirizzo del sito e funziona da qualsiasi rete.
 
 ---
 

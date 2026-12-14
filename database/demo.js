@@ -29,6 +29,9 @@ function quando(giorniFa, ore, minuti) {
   return `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())} ${due(d.getHours())}:${due(d.getMinutes())}:00`;
 }
 
+// Piatti con voti più bassi nei dati di prova: Spaghettoni Cacio, Pepe e Lime (14) e Zucca e Rosmarino (8)
+const PIATTI_MENO_AMATI = [8, 14];
+
 async function main() {
   const [{ n }] = await db.query("SELECT COUNT(*) AS n FROM table_sessions WHERE code LIKE 'DEMO%'");
   if (n > 0) {
@@ -80,10 +83,12 @@ async function main() {
              VALUES (?, ?, ?, ?, ?, ?, ?, 'consegnato', ?)`,
             [o.insertId, ticket.get(p.department_id), p.id, p.department_id, p.name, p.price, quantita, chiusura]);
           totale += Math.round(p.price * 100) * quantita;
-          // Circa un piatto su tre riceve una valutazione (di solito buona)
+          // Circa un piatto su tre riceve una valutazione (di solito buona).
+          // Due piatti piacciono meno, così lo storico delle valutazioni ha qualcosa da segnalare.
           if (casuale() < 0.35) {
+            const stelle = PIATTI_MENO_AMATI.includes(p.id) ? [1, 2, 3, 3, 4, 4] : [3, 4, 4, 5, 5, 5];
             await conn.query('INSERT INTO ratings (order_item_id, customer_id, product_id, stars, created_at) VALUES (?, ?, ?, ?, ?)',
-              [riga.insertId, cliente, p.id, scegli([3, 4, 4, 5, 5, 5]), chiusura]);
+              [riga.insertId, cliente, p.id, scegli(stelle), chiusura]);
           }
         }
         const euro = totale / 100;
