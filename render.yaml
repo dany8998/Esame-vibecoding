@@ -21,6 +21,6 @@ services:
       # Chiave segreta dei cookie di accesso, generata da Render
       - key: SESSION_SECRET
         generateValue: true
-      # Dal 15/12/2026 (mezzanotte, ora italiana) il sito mostra "Demo terminata"
+      # Demo aperta fino al 23/12/2026 compreso: dal 24/12 (mezzanotte, ora italiana) il sito mostra "Demo terminata"
       - key: DEMO_SCADENZA
-        value: "2026-12-15"
+        value: "2026-12-24"
