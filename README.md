@@ -229,7 +229,7 @@ Per mandare a qualcuno **un link** da aprire nel browser, il progetto si può pu
 4. Dopo qualche minuto il servizio è "Live" (quello del progetto è su [linfa-gestionale.onrender.com](https://linfa-gestionale.onrender.com/)). I link da mandare sono l'indirizzo del servizio (es. `https://linfa-gestionale.onrender.com/`) per i clienti e lo stesso con **`/cassa/`** in fondo per la cassa.
 
 Da sapere:
-- **Scadenza automatica**: la variabile `DEMO_SCADENZA` (in `render.yaml`, ora `2026-12-15`) fa sì che da quel giorno il sito mostri solo la pagina **"Demo terminata"**. Per spostarla basta cambiarla in Render, in **Environment**.
+- **Scadenza automatica**: la variabile `DEMO_SCADENZA` (in `render.yaml`, ora `2026-12-24`, cioè demo aperta fino al 23/12 compreso) fa sì che da quel giorno il sito mostri solo la pagina **"Demo terminata"**. Per spostarla basta cambiarla in Render, in **Environment**.
 - **Dati che si azzerano**: sul piano gratuito il server si spegne dopo 15 minuti senza visite e al riavvio il database torna ai dati di prova. La prima apertura dopo una pausa può richiedere circa un minuto.
 - **Per toglierlo del tutto**: in Render apri il servizio, **Settings** → in fondo **Delete Web Service**. Poi si può cancellare anche il Blueprint.
 
